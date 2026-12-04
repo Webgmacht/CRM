@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { ArrowsClockwise, Check, Sparkle } from "@phosphor-icons/react/dist/ssr";
 import { requestReplySuggestion, syncInstantlyNow, updateReply } from "@/app/pipeline-actions";
-import { requireCrmUser } from "@/lib/auth";
+import { getPageClient } from "@/lib/auth";
 import { formatDate } from "@/lib/crm";
 import { REPLY_CATEGORIES } from "@/lib/leads";
 import { Badge } from "@/components/badge";
@@ -28,7 +28,7 @@ export default async function AntwortenPage({ searchParams }: PageProps<"/antwor
   const params = await searchParams;
   const kategorie = typeof params.kategorie === "string" && REPLY_CATEGORIES[params.kategorie] ? params.kategorie : null;
   const offen = params.alle !== "1";
-  const { supabase } = await requireCrmUser();
+  const { supabase } = await getPageClient();
 
   let q = supabase
     .from("replies")

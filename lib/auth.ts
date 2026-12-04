@@ -20,6 +20,19 @@ export const getSession = cache(async () => {
   return { supabase, user, authorized: Boolean(crmUser) };
 });
 
+/**
+ * Für Seiten (nur lesen): kein zusätzlicher Datenbank-Weg für die Berechtigung.
+ * Das Layout prüft die CRM-Berechtigung (requireCrmUser) und leitet sonst um;
+ * die Daten selbst schützt RLS, ein Nicht-CRM-Benutzer bekäme ohnehin leere Ergebnisse.
+ * So laufen Berechtigungsprüfung und Seitenabfragen gleichzeitig statt nacheinander.
+ */
+export const getPageClient = cache(async () => {
+  const supabase = await createClient();
+  const { data } = await supabase.auth.getClaims();
+  if (!data?.claims?.sub) redirect("/login");
+  return { supabase };
+});
+
 export async function requireCrmUser() {
   const session = await getSession();
   if (!session.authorized) redirect("/kein-zugriff");

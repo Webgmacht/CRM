@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { ArrowRight } from "@phosphor-icons/react/dist/ssr";
-import { requireCrmUser } from "@/lib/auth";
+import { getPageClient } from "@/lib/auth";
 import { PACKAGES, STATUSES, formatChf, formatDate, type ContactRequest } from "@/lib/crm";
 import { StatusBadge } from "@/components/status-badge";
 import { card } from "@/components/ui";
@@ -14,7 +14,7 @@ const OPEN = new Set(["neu", "kontaktiert", "offerte"]);
 const value = (r: Row) => (r.package ? (PACKAGES[r.package]?.price ?? 0) : 0);
 
 export default async function OverviewPage() {
-  const { supabase } = await requireCrmUser();
+  const { supabase } = await getPageClient();
   // Eine Runde zur Datenbank: Anfragen und alle Zähler parallel
   const [{ data, error }, { data: counts }] = await Promise.all([
     supabase.from("contact_requests").select("id, created_at, name, company, package, status").order("created_at", { ascending: false }),

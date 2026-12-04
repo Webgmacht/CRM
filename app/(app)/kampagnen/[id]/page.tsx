@@ -3,7 +3,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ArrowLeft, ArrowsClockwise, Pause, Play } from "@phosphor-icons/react/dist/ssr";
 import { campaignAction } from "@/app/pipeline-actions";
-import { requireCrmUser } from "@/lib/auth";
+import { getPageClient } from "@/lib/auth";
 import { formatDate } from "@/lib/crm";
 import { JOB_STATUSES, OUTREACH_STATUS, campaignTone, type Campaign } from "@/lib/leads";
 import { Badge } from "@/components/badge";
@@ -15,7 +15,7 @@ export const metadata: Metadata = { title: "Kampagne" };
 export default async function KampagnePage({ params }: PageProps<"/kampagnen/[id]">) {
   const { id } = await params;
   if (!/^[0-9a-f-]{36}$/i.test(id)) notFound();
-  const { supabase } = await requireCrmUser();
+  const { supabase } = await getPageClient();
   const [{ data }, { data: outreach }, { data: jobs }] = await Promise.all([
     supabase.from("campaigns").select("*").eq("id", id).maybeSingle(),
     supabase.from("outreach").select("id, email, status, is_test, error, pushed_at, company_id, companies(name)").eq("campaign_id", id).order("created_at", { ascending: false }),

@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { ArrowsClockwise, Power } from "@phosphor-icons/react/dist/ssr";
-import { requireCrmUser } from "@/lib/auth";
+import { getPageClient } from "@/lib/auth";
 import { formatDate } from "@/lib/crm";
 import { JOB_STATUSES, JOB_TYPES, WORKER_ONLINE_MS, type Job } from "@/lib/leads";
 import { cancelJob } from "@/app/leads-actions";
@@ -58,7 +58,7 @@ function summary(j: Job): { title: string; done: string; url?: string } {
 }
 
 export default async function AgentsPage() {
-  const { supabase } = await requireCrmUser();
+  const { supabase } = await getPageClient();
   const [{ data: jobsData, error }, { data: workers }, { count: openLeads }, { data: week }] = await Promise.all([
     supabase.from("jobs").select("*, companies!jobs_company_id_fkey(name)").order("created_at", { ascending: false }).limit(50),
     supabase.from("workers").select("id, last_seen").order("last_seen", { ascending: false }).limit(1),

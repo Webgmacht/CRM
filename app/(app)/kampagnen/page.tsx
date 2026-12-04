@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { requireCrmUser } from "@/lib/auth";
+import { getPageClient } from "@/lib/auth";
 import { formatDate } from "@/lib/crm";
 import { campaignTone, type Campaign } from "@/lib/leads";
 import { Badge } from "@/components/badge";
@@ -10,7 +10,7 @@ import { card } from "@/components/ui";
 export const metadata: Metadata = { title: "Kampagnen" };
 
 export default async function KampagnenPage() {
-  const { supabase } = await requireCrmUser();
+  const { supabase } = await getPageClient();
   const { data } = await supabase.from("campaigns").select("*").order("created_at", { ascending: false });
   const campaigns = (data ?? []) as Campaign[];
 

@@ -11,6 +11,9 @@ const securityHeaders = [
 
 const nextConfig: NextConfig = {
   poweredByHeader: false,
+  // Bereits besuchte Seiten 30 s im Browser behalten: Zurück und Wechsel zwischen Seiten sind sofort da.
+  // Aktionen (revalidatePath) und die Auto-Aktualisierung laden trotzdem frische Daten.
+  experimental: { staleTimes: { dynamic: 30 } },
   headers: async () => [{ source: "/:path*", headers: securityHeaders }],
   turbopack: {
     rules: {

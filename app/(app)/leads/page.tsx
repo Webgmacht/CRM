@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { MagnifyingGlass, UploadSimple, Robot } from "@phosphor-icons/react/dist/ssr";
-import { requireCrmUser } from "@/lib/auth";
+import { getPageClient } from "@/lib/auth";
 import { LEAD_STATUSES, isLeadStatus } from "@/lib/leads";
 import { LeadsTable, type LeadRow } from "@/components/leads-table";
 import { buttonPrimary, buttonSecondary, card, input } from "@/components/ui";
@@ -19,7 +19,7 @@ export default async function LeadsPage({ searchParams }: PageProps<"/leads">) {
   // Zeichen entfernen, die in der PostgREST-Filtersyntax eine Bedeutung haben.
   const q = typeof params.q === "string" ? params.q.replace(/[,()%*\\]/g, " ").trim().slice(0, 100) : "";
 
-  const { supabase } = await requireCrmUser();
+  const { supabase } = await getPageClient();
 
   let query = supabase
     .from("companies")

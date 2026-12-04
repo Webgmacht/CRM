@@ -3,7 +3,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ArrowLeft, EnvelopeSimple } from "@phosphor-icons/react/dist/ssr";
 import { updateStatus } from "@/app/actions";
-import { requireCrmUser } from "@/lib/auth";
+import { getPageClient } from "@/lib/auth";
 import { PACKAGES, STATUSES, formatChf, formatDate, type ContactRequest } from "@/lib/crm";
 import { StatusBadge } from "@/components/status-badge";
 import { NotesForm } from "@/components/notes-form";
@@ -16,7 +16,7 @@ export default async function AnfragePage({ params }: PageProps<"/anfragen/[id]"
   const { id } = await params;
   if (!/^[0-9a-f-]{36}$/i.test(id)) notFound();
 
-  const { supabase } = await requireCrmUser();
+  const { supabase } = await getPageClient();
   const { data } = await supabase.from("contact_requests").select("*").eq("id", id).maybeSingle();
   if (!data) notFound();
   const r = data as ContactRequest;

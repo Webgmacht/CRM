@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { MagnifyingGlass } from "@phosphor-icons/react/dist/ssr";
-import { requireCrmUser } from "@/lib/auth";
+import { getPageClient } from "@/lib/auth";
 import { PACKAGES, STATUSES, formatDate, isStatus, type ContactRequest } from "@/lib/crm";
 import { StatusBadge } from "@/components/status-badge";
 import { buttonSecondary, card, input } from "@/components/ui";
@@ -16,7 +16,7 @@ export default async function AnfragenPage({ searchParams }: PageProps<"/anfrage
   // Strip characters that have meaning in PostgREST filter syntax.
   const q = typeof params.q === "string" ? params.q.replace(/[,()%*\\]/g, " ").trim().slice(0, 100) : "";
 
-  const { supabase } = await requireCrmUser();
+  const { supabase } = await getPageClient();
 
   const { data: all } = await supabase.from("contact_requests").select("status");
   const counts = new Map<string, number>();

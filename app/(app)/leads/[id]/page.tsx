@@ -14,7 +14,7 @@ import {
 } from "@phosphor-icons/react/dist/ssr";
 import { deleteLead, saveLeadNotes, updateLeadStatus } from "@/app/leads-actions";
 import { queueSingle, setDraftStatus } from "@/app/pipeline-actions";
-import { requireCrmUser } from "@/lib/auth";
+import { getPageClient } from "@/lib/auth";
 import { formatDate } from "@/lib/crm";
 import {
   DRAFT_STATUS,
@@ -99,7 +99,7 @@ export default async function LeadPage({ params }: PageProps<"/leads/[id]">) {
   const { id } = await params;
   if (!/^[0-9a-f-]{36}$/i.test(id)) notFound();
 
-  const { supabase } = await requireCrmUser();
+  const { supabase } = await getPageClient();
   const [{ data }, { data: activity }, { data: analyses }, { data: drafts }, { data: outreach }, { data: replies }, { data: jobs }, { data: campaigns }] =
     await Promise.all([
       supabase.from("companies").select("*").eq("id", id).maybeSingle(),
