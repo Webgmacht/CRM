@@ -23,6 +23,7 @@ export async function proxy(request: NextRequest) {
   const { data } = await supabase.auth.getClaims();
   const loggedIn = Boolean(data?.claims);
   const onLogin = request.nextUrl.pathname.startsWith("/login");
+  if (request.nextUrl.pathname === "/api/health") return response;
 
   if (!loggedIn && !onLogin) {
     return NextResponse.redirect(new URL("/login", request.url));

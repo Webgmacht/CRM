@@ -167,3 +167,10 @@ export async function requestReplySuggestion(formData: FormData) {
   await supabase.from("jobs").insert({ type: "reply_suggestion", payload: { reply_id: id } });
   revalidatePath("/antworten");
 }
+
+/** Worker auf dem Mac neu starten (beendet sich, launchd startet ihn sofort neu). */
+export async function restartWorker() {
+  const { supabase } = await requireCrmUser();
+  await supabase.from("jobs").insert({ type: "worker_restart", payload: {} });
+  revalidatePath("/agents");
+}

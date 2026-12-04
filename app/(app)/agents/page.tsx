@@ -1,11 +1,11 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { ArrowsClockwise } from "@phosphor-icons/react/dist/ssr";
+import { ArrowsClockwise, Power } from "@phosphor-icons/react/dist/ssr";
 import { requireCrmUser } from "@/lib/auth";
 import { formatDate } from "@/lib/crm";
 import { JOB_STATUSES, JOB_TYPES, WORKER_ONLINE_MS, type Job } from "@/lib/leads";
 import { cancelJob } from "@/app/leads-actions";
-import { syncInstantlyNow } from "@/app/pipeline-actions";
+import { restartWorker, syncInstantlyNow } from "@/app/pipeline-actions";
 import { Badge } from "@/components/badge";
 import { AutoRefresh } from "@/components/auto-refresh";
 import { LeadSearchForm } from "@/components/lead-search-form";
@@ -98,6 +98,11 @@ export default async function AgentsPage() {
           ) : (
             <span className="text-muted">Worker offline{worker ? ` (zuletzt ${formatDate(worker.last_seen)})` : ""}. Aufträge warten, bis er läuft.</span>
           )}
+          <form action={restartWorker}>
+            <button type="submit" title="Beendet den Worker, der Mac startet ihn sofort neu. Laufende Aufträge werden abgebrochen." className={`${buttonSecondary} px-3 py-1`}>
+              <Power size={14} aria-hidden /> Neu starten
+            </button>
+          </form>
         </div>
       </div>
 

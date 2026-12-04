@@ -68,6 +68,7 @@ export const JOB_TYPES: Record<string, string> = {
   instantly_campaign: "Kampagne Instantly",
   instantly_sync: "Abgleich Instantly",
   reply_suggestion: "Antwortvorschlag",
+  worker_restart: "Worker-Neustart",
 };
 
 export const POTENTIAL: Record<string, { label: string; tone: string }> = {

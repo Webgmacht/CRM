@@ -1,0 +1,27 @@
+name: Worker-Überwachung
+
+# Prüft stündlich, ob der Worker auf dem Mac lebt und kein Auftrag hängt.
+# Schlägt die Prüfung fehl, schickt GitHub automatisch eine E-Mail (Benachrichtigung "Failed workflow").
+on:
+  schedule:
+    - cron: "17 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Status von crm.webgmacht.ch abfragen
+        run: |
+          for i in 1 2 3; do
+            body=$(curl -s -w '\n%{http_code}' https://crm.webgmacht.ch/api/health) && code=$(echo "$body" | tail -1)
+            echo "$body" | head -1
+            [ "$code" = "200" ] && exit 0
+            sleep 60
+          done
+          echo "::error::Worker offline oder Auftrag hängt. Fernzugriff: Claude-App > Remote Control 'Webgmacht Mac', oder CRM > Agents > Neu starten."
+          exit 1

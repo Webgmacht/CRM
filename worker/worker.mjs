@@ -18,7 +18,17 @@ import { generateDraft } from "./jobs/draft.mjs";
 import { replySuggestion, writeOutreach } from "./jobs/outreach.mjs";
 import { instantlyCampaign, instantlySync, pushInstantly, syncInstantly } from "./jobs/instantly.mjs";
 
+/** Neustart aus dem CRM: Auftrag abschliessen, dann beenden; launchd startet den Worker neu. */
+async function workerRestart() {
+  setTimeout(() => {
+    log("Neustart auf Wunsch aus dem CRM");
+    process.kill(process.pid, "SIGTERM");
+  }, 1500);
+  return { ok: true, info: "Worker startet neu" };
+}
+
 const HANDLERS = {
+  worker_restart: workerRestart,
   lead_search: leadSearch,
   generate_draft: generateDraft,
   write_outreach: writeOutreach,
@@ -34,6 +44,7 @@ const SLOTS = [
   { name: "ki", types: ["lead_search", "generate_draft", "write_outreach", "reply_suggestion"], size: Number(process.env.AI_SLOTS || 2) },
   { name: "analyse", types: ["analyze_website"], size: Number(process.env.ANALYSIS_SLOTS || 2) },
   { name: "instantly", types: ["instantly_campaign", "push_instantly", "instantly_sync"], size: 1 },
+  { name: "system", types: ["worker_restart"], size: 1 },
 ];
 
 const POLL_MS = 4_000;
@@ -132,7 +143,8 @@ for (const sig of ["SIGINT", "SIGTERM"]) {
   process.on(sig, async () => {
     if (stopping) process.exit(1);
     stopping = true;
-    log(`Beende Worker${running.size ? `, warte auf ${running.size} laufende Aufträge` : ""}...`);
+    log(`Beende Worker${running.size ? `, warte auf ${running.size} laufende Aufträge (max. 60 s)` : ""}...`);
+    setTimeout(() => process.exit(0), 60_000);
     const wait = setInterval(async () => {
       if (running.size === 0) {
         clearInterval(wait);

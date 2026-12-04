@@ -43,3 +43,6 @@ next-env.d.ts
 
 # Worker (läuft lokal auf dem Mac)
 /worker/node_modules
+
+# Netlify-CLI Build-Ausgabe
+.netlify
