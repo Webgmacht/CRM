@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { ArrowLeft, ArrowsClockwise, Pause, Play } from "@phosphor-icons/react/dist/ssr";
+import { ArrowLeft, ArrowsClockwise, CheckCircle, Circle, Pause, Play } from "@phosphor-icons/react/dist/ssr";
 import { campaignAction } from "@/app/pipeline-actions";
 import { getPageClient } from "@/lib/auth";
 import { formatDate } from "@/lib/crm";
@@ -60,10 +60,40 @@ export default async function KampagnePage({ params }: PageProps<"/kampagnen/[id
         {c.is_test && <Badge label="Test" tone="bg-zinc-100 text-zinc-600 ring-zinc-200" />}
       </div>
 
-      <div className="flex flex-wrap gap-2">
+      {(() => {
+        const n = outreach?.length ?? 0;
+        const checklist = [
+          { ok: Boolean(c.instantly_id), text: c.instantly_id ? "In Instantly angelegt" : "Wird in Instantly angelegt..." },
+          {
+            ok: n > 0,
+            text: n > 0 ? `${n} Leads in der Kampagne` : (
+              <>
+                Leads hinzufügen: unter <Link href="/leads?entwurf=ja" className="text-brand hover:underline">Leads</Link> auswählen und «Zu Kampagne»
+              </>
+            ),
+          },
+          { ok: c.status === "aktiv" || c.status === "abgeschlossen", text: c.status === "aktiv" ? "Läuft: Mails werden verschickt" : "Starten, damit Mails verschickt werden" },
+          { ok: Number(c.stats?.antworten ?? 0) > 0, text: <>Antworten erscheinen unter <Link href="/antworten" className="text-brand hover:underline">Antworten</Link></> },
+        ];
+        return (
+          <ol className={`${card} grid gap-3 p-4 text-sm sm:grid-cols-2 lg:grid-cols-4`} aria-label="Fortschritt">
+            {checklist.map((st, i) => (
+              <li key={i} className="flex items-start gap-2">
+                {st.ok ? <CheckCircle size={18} weight="fill" className="mt-0.5 shrink-0 text-emerald-600" aria-hidden /> : <Circle size={18} className="mt-0.5 shrink-0 text-muted" aria-hidden />}
+                <span className={st.ok ? "text-ink" : "text-muted"}>{st.text}</span>
+              </li>
+            ))}
+          </ol>
+        );
+      })()}
+
+      <div className="flex flex-wrap items-center gap-2">
         {c.status === "aktiv" ? action("pause", "Pausieren", Pause) : action("activate", "Starten", Play, true)}
         {action("sync", "Jetzt abgleichen", ArrowsClockwise)}
         {(outreach ?? []).some((o) => o.status === "vorbereitet") && action("push", "Vorbereitete übertragen", ArrowsClockwise)}
+        <span className="text-xs text-muted">
+          {c.status === "aktiv" ? "Pausieren stoppt den Versand sofort, Fortsetzen jederzeit möglich." : "Starten schickt die Mails nach Zeitplan (Mo–Fr, 8–17 Uhr)."} «Abgleichen» holt den neuesten Stand aus Instantly.
+        </span>
       </div>
 
       {(jobs ?? []).length > 0 && (

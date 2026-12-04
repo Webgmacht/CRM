@@ -4,7 +4,8 @@ import { MagnifyingGlass, UploadSimple, Robot } from "@phosphor-icons/react/dist
 import { getPageClient } from "@/lib/auth";
 import { LEAD_STATUSES, isLeadStatus } from "@/lib/leads";
 import { LeadsTable, type LeadRow } from "@/components/leads-table";
-import { buttonPrimary, buttonSecondary, card, input } from "@/components/ui";
+import { buttonPrimary, buttonSecondary, input } from "@/components/ui";
+import { EmptyState, PageHeader } from "@/components/page-header";
 
 export const metadata: Metadata = { title: "Leads" };
 
@@ -66,22 +67,29 @@ export default async function LeadsPage({ searchParams }: PageProps<"/leads">) {
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-wrap items-end justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-semibold tracking-tight">Leads</h1>
-          <p className="mt-1 text-sm text-muted">Auswählen, um Websites zu analysieren, Entwürfe zu erstellen oder Leads einer Kampagne hinzuzufügen.</p>
-        </div>
-        <div className="flex flex-wrap gap-2">
-          <Link href="/leads/import" className={buttonSecondary}>
-            <UploadSimple size={16} aria-hidden />
-            CSV importieren
-          </Link>
-          <Link href="/agents" className={buttonPrimary}>
-            <Robot size={16} aria-hidden />
-            Leads suchen
-          </Link>
-        </div>
-      </div>
+      <PageHeader
+        title="Leads"
+        stepsOpen={total === 0}
+        intro="Alle gefundenen und importierten Firmen. Hier wählen Sie aus, welche analysiert, mit einem Entwurf versehen oder angeschrieben werden."
+        steps={[
+          <>Kästchen links anklicken, um einen oder mehrere Leads auszuwählen. Oben erscheinen dann die Aktionen.</>,
+          <><strong className="text-ink">Analysieren</strong> bewertet die bestehende Website und setzt das Potenzial (Hoch = gute Verkaufschance).</>,
+          <><strong className="text-ink">Entwürfe erstellen</strong> baut für jede Firma eine eigene Vorschau-Website mit ihren echten Fotos (ca. 3–4 Min.).</>,
+          <><strong className="text-ink">Zu Kampagne</strong> schickt den Leads eine persönliche Mail mit dem Link zu ihrem Entwurf.</>,
+        ]}
+        actions={
+          <>
+            <Link href="/leads/import" className={buttonSecondary}>
+              <UploadSimple size={16} aria-hidden />
+              CSV importieren
+            </Link>
+            <Link href="/agents" className={buttonPrimary}>
+              <Robot size={16} aria-hidden />
+              Leads suchen
+            </Link>
+          </>
+        }
+      />
 
       <nav aria-label="Status-Filter" className="flex gap-1 overflow-x-auto border-b border-line">
         {tabs.map((t) => {
@@ -109,7 +117,7 @@ export default async function LeadsPage({ searchParams }: PageProps<"/leads">) {
           <input name="q" defaultValue={q} placeholder="Firma, Ort, Branche, E-Mail, Quelle" className={`${input} w-72`} />
         </label>
         <label className="flex flex-col gap-1 text-sm">
-          <span className="text-muted">Potenzial</span>
+          <span className="text-muted" title="Wie sehr die bestehende Website eine Erneuerung braucht. Hoch = gute Verkaufschance.">Potenzial</span>
           <select name="potenzial" defaultValue={potenzial ?? ""} className={`${input} w-40`}>
             <option value="">Alle</option>
             <option value="hoch">Hoch</option>
@@ -139,12 +147,21 @@ export default async function LeadsPage({ searchParams }: PageProps<"/leads">) {
       {error ? (
         <p className="text-sm text-red-700">Leads konnten nicht geladen werden: {error.message}</p>
       ) : rows.length === 0 ? (
-        <div className={`${card} px-5 py-14 text-center`}>
-          <p className="font-medium">Keine Leads gefunden</p>
-          <p className="mt-1 text-sm text-muted">
-            {filtered ? "Passen Sie Suche oder Filter an." : "Importieren Sie eine CSV-Liste oder starten Sie eine Lead-Suche."}
-          </p>
-        </div>
+        filtered ? (
+          <EmptyState title="Keine Leads gefunden" text="Mit diesen Filtern gibt es keine Treffer. Passen Sie Suche oder Filter an." action={<Link href="/leads" className={buttonSecondary}>Filter zurücksetzen</Link>} />
+        ) : (
+          <EmptyState
+            icon={<MagnifyingGlass size={24} aria-hidden />}
+            title="Noch keine Leads"
+            text="Lassen Sie Agents passende Firmen suchen, oder importieren Sie eine bestehende Liste als CSV-Datei."
+            action={
+              <>
+                <Link href="/agents" className={buttonPrimary}><Robot size={16} aria-hidden /> Lead-Suche starten</Link>
+                <Link href="/leads/import" className={buttonSecondary}><UploadSimple size={16} aria-hidden /> CSV importieren</Link>
+              </>
+            }
+          />
+        )
       ) : (
         <>
           <LeadsTable rows={rows} campaigns={campaigns ?? []} />

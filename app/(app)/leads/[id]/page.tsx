@@ -11,6 +11,7 @@ import {
   Phone,
   WarningCircle,
   Info,
+  Signpost,
 } from "@phosphor-icons/react/dist/ssr";
 import { deleteLead, saveLeadNotes, updateLeadStatus } from "@/app/leads-actions";
 import { queueSingle, setDraftStatus } from "@/app/pipeline-actions";
@@ -92,6 +93,15 @@ const LH = [
   { key: "best_practices", label: "Technik" },
 ];
 
+const STATUS_HELP: Record<string, string> = {
+  neu: "Gerade gefunden oder importiert",
+  qualifiziert: "Passt als Kunde, noch nicht angeschrieben",
+  kontaktiert: "Mail ist verschickt",
+  interessiert: "Hat positiv geantwortet",
+  kunde: "Hat bestellt",
+  ausgeschlossen: "Nicht mehr anschreiben (wird bei Suchen übersprungen)",
+};
+
 const scoreTone = (v: number | null | undefined) =>
   v == null ? "bg-zinc-200" : v >= 80 ? "bg-emerald-500" : v >= 50 ? "bg-amber-500" : "bg-rose-500";
 
@@ -144,6 +154,7 @@ export default async function LeadPage({ params }: PageProps<"/leads/[id]">) {
   }));
   const extra = Object.entries(c.extra ?? {});
   const pot = c.potential ? POTENTIAL[c.potential] : null;
+  const recommend = (outreach?.length ?? 0) > 0 || draft || ["kunde", "ausgeschlossen"].includes(c.status) ? null : !analysis && c.website ? "analyse" : "draft";
 
   return (
     <div className="space-y-6">
@@ -163,14 +174,14 @@ export default async function LeadPage({ params }: PageProps<"/leads/[id]">) {
         <form action={queueSingle}>
           <input type="hidden" name="type" value="analyze_website" />
           <input type="hidden" name="company_id" value={c.id} />
-          <button type="submit" className={buttonSecondary}>
+          <button type="submit" className={recommend === "analyse" ? buttonPrimary : buttonSecondary}>
             <ChartBar size={16} aria-hidden /> {analysis ? "Neu analysieren" : "Website analysieren"}
           </button>
         </form>
         <form action={queueSingle}>
           <input type="hidden" name="type" value="generate_draft" />
           <input type="hidden" name="company_id" value={c.id} />
-          <button type="submit" className={buttonPrimary}>
+          <button type="submit" className={recommend === "draft" ? buttonPrimary : buttonSecondary}>
             <MagicWand size={16} aria-hidden /> {draft ? "Entwurf neu erstellen" : "Entwurf erstellen"}
           </button>
         </form>
@@ -180,6 +191,49 @@ export default async function LeadPage({ params }: PageProps<"/leads/[id]">) {
           </a>
         )}
       </div>
+
+      {(() => {
+        // Nächster sinnvoller Schritt für diesen Lead, in einfachen Worten
+        const inCampaign = (outreach?.length ?? 0) > 0;
+        const hasReply = (replies?.length ?? 0) > 0;
+        const step = openJobs.length
+          ? { title: "Agents arbeiten gerade an diesem Lead", text: "Die Seite aktualisiert sich automatisch, sobald es fertig ist." }
+          : c.status === "kunde"
+            ? { title: "Kunde gewonnen", text: "Gratulation! Notizen helfen beim Projekt." }
+            : c.status === "ausgeschlossen"
+              ? { title: "Ausgeschlossen", text: "Dieser Lead wird nicht mehr angeschrieben und bei neuen Suchen übersprungen." }
+              : hasReply
+                ? { title: "Antwort bearbeiten", text: "Die Firma hat geantwortet. Lesen Sie die Antwort unten oder unter «Antworten» und melden Sie sich.", href: "/antworten", cta: "Zu den Antworten" }
+                : inCampaign
+                  ? { title: "Auf Antwort warten", text: "Der Lead ist in einer Kampagne. Antworten erscheinen automatisch unter «Antworten»." }
+                  : draft
+                    ? {
+                        title: "Entwurf prüfen und Lead anschreiben",
+                        text: "Öffnen Sie den Entwurf. Gefällt er Ihnen, fügen Sie den Lead rechts einer Kampagne hinzu. Sonst «Entwurf neu erstellen».",
+                      }
+                    : analysis && c.potential === "tief"
+                      ? { title: "Website ist bereits gut", text: "Geringe Verkaufschance. Sie können den Lead ausschliessen oder trotzdem einen Entwurf erstellen." }
+                      : analysis || !c.website
+                        ? { title: "Entwurf erstellen", text: "Klicken Sie oben auf «Entwurf erstellen»: In ca. 3–4 Minuten entsteht eine eigene Vorschau-Website für diese Firma." }
+                        : { title: "Website analysieren", text: "Klicken Sie oben auf «Website analysieren»: Die Analyse bewertet die bestehende Website in ca. 20 Sekunden." };
+        return (
+          <div className={`${card} flex flex-wrap items-center gap-4 border-l-4 border-l-brand p-4`}>
+            <span className="grid size-9 place-items-center rounded-xl bg-brand-soft text-brand-strong">
+              <Signpost size={20} aria-hidden />
+            </span>
+            <div className="min-w-0 flex-1">
+              <p className="text-xs font-medium tracking-wide text-brand-strong uppercase">Nächster Schritt</p>
+              <p className="font-medium">{step.title}</p>
+              <p className="text-sm text-muted">{step.text}</p>
+            </div>
+            {"href" in step && step.href && (
+              <Link href={step.href} className={buttonSecondary}>
+                {step.cta}
+              </Link>
+            )}
+          </div>
+        );
+      })()}
 
       {openJobs.length > 0 && (
         <div className={`${card} space-y-2 border-brand/30 bg-brand-soft/40 p-4`}>
@@ -208,7 +262,7 @@ export default async function LeadPage({ params }: PageProps<"/leads/[id]">) {
               )}
             </div>
             {!draft ? (
-              <p className="text-sm text-muted">Noch kein Entwurf. Ein Klick auf «Entwurf erstellen» baut in rund einer Minute eine Preview-Website.</p>
+              <p className="text-sm text-muted">Noch kein Entwurf. «Entwurf erstellen» baut in ca. 3–4 Minuten eine eigene Vorschau-Website mit den echten Fotos der Firma.</p>
             ) : (
               <div className="space-y-4">
                 <div className="grid grid-cols-[1fr_auto] items-start gap-3">
@@ -241,7 +295,7 @@ export default async function LeadPage({ params }: PageProps<"/leads/[id]">) {
                     ))}
                   </ul>
                 )}
-                <div className="flex flex-wrap gap-2">
+                <div className="flex flex-wrap items-center gap-2">
                   {(["freigegeben", "verworfen"] as const).map((st) => (
                     <form key={st} action={setDraftStatus}>
                       <input type="hidden" name="id" value={draft.id} />
@@ -252,6 +306,7 @@ export default async function LeadPage({ params }: PageProps<"/leads/[id]">) {
                       </button>
                     </form>
                   ))}
+                  <span className="text-xs text-muted">Ihre Markierung: Freigeben = gut genug zum Verschicken. Gefällt er nicht: «Entwurf neu erstellen».</span>
                 </div>
               </div>
             )}
@@ -264,12 +319,12 @@ export default async function LeadPage({ params }: PageProps<"/leads/[id]">) {
               {analysis && <span className="text-xs text-muted">{formatDate(analysis.created_at)}</span>}
             </div>
             {!analysis ? (
-              <p className="text-sm text-muted">Noch nicht analysiert.</p>
+              <p className="text-sm text-muted">Noch nicht analysiert. «Website analysieren» bewertet Design, Handy-Darstellung, Tempo und Google-Auffindbarkeit.</p>
             ) : (
               <div className="space-y-5">
                 <div className="flex flex-wrap items-center gap-6">
                   <div>
-                    <p className="text-xs text-muted">Score</p>
+                    <p className="text-xs text-muted" title="Gesamtnote der bestehenden Website. Unter 55 = Potenzial hoch">Note</p>
                     <p className="text-3xl font-semibold tabular-nums">{analysis.score ?? "–"}<span className="text-base text-muted">/100</span></p>
                   </div>
                   {analysis.status === "ok" && (
@@ -320,9 +375,9 @@ export default async function LeadPage({ params }: PageProps<"/leads/[id]">) {
 
           {/* Outreach und Antworten */}
           <section className={`${card} p-5`} aria-labelledby="outreach">
-            <h2 id="outreach" className="mb-3 text-sm font-semibold">Outreach</h2>
+            <h2 id="outreach" className="mb-3 text-sm font-semibold">E-Mails und Antworten</h2>
             {!outreach?.length ? (
-              <p className="text-sm text-muted">Noch keiner Kampagne zugeordnet.</p>
+              <p className="text-sm text-muted">Noch keiner Kampagne zugeordnet. Rechts unter «Zu Kampagne hinzufügen» anschreiben.</p>
             ) : (
               <ul className="space-y-3">
                 {outreach.map((o) => {
@@ -419,12 +474,14 @@ export default async function LeadPage({ params }: PageProps<"/leads/[id]">) {
 
         <aside className="space-y-6">
           <section className={`${card} p-5`} aria-labelledby="kampagne">
-            <h2 id="kampagne" className="mb-3 text-sm font-semibold">Zu Kampagne hinzufügen</h2>
+            <h2 id="kampagne" className="text-sm font-semibold">Zu Kampagne hinzufügen</h2>
+            <p className="mt-1 mb-3 text-xs text-muted">Die Firma erhält eine persönliche Mail mit dem Link zu ihrem Entwurf.</p>
             <AddToCampaign companyId={c.id} campaigns={campaigns ?? []} hasEmail={Boolean(c.email)} />
           </section>
 
           <section className={`${card} p-5`} aria-labelledby="status">
-            <h2 id="status" className="mb-3 text-sm font-semibold">Status</h2>
+            <h2 id="status" className="text-sm font-semibold">Status im Verkauf</h2>
+            <p className="mt-1 mb-3 text-xs text-muted">Wird bei Mails und Antworten automatisch angepasst. Hier können Sie ihn selbst ändern.</p>
             <div className="grid gap-1.5">
               {LEAD_STATUSES.map((st) => {
                 const active = st.id === c.status;
@@ -440,7 +497,10 @@ export default async function LeadPage({ params }: PageProps<"/leads/[id]">) {
                         active ? "border-brand bg-brand-soft font-medium text-brand-strong" : "border-line text-ink hover:bg-bg"
                       }`}
                     >
-                      {st.label}
+                      <span className="flex flex-col items-start text-left">
+                        {st.label}
+                        <span className={`text-xs ${active ? "text-brand-strong/80" : "text-muted"}`}>{STATUS_HELP[st.id]}</span>
+                      </span>
                       {active && <span className="text-xs">Aktuell</span>}
                     </button>
                   </form>

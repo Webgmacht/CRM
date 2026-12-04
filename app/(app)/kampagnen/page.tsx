@@ -6,6 +6,7 @@ import { campaignTone, type Campaign } from "@/lib/leads";
 import { Badge } from "@/components/badge";
 import { CampaignForm } from "@/components/campaign-form";
 import { card } from "@/components/ui";
+import { PageHeader } from "@/components/page-header";
 
 export const metadata: Metadata = { title: "Kampagnen" };
 
@@ -16,10 +17,17 @@ export default async function KampagnenPage() {
 
   return (
     <div className="space-y-8">
-      <div>
-        <h1 className="text-2xl font-semibold tracking-tight">Kampagnen</h1>
-        <p className="mt-1 text-sm text-muted">E-Mail-Kampagnen in Instantly. Leads fügen Sie in der Leads-Liste oder beim Lead hinzu.</p>
-      </div>
+      <PageHeader
+        title="Kampagnen"
+        intro="Eine Kampagne ist eine Mail-Serie über Instantly: erste Mail mit dem Link zum Entwurf, nach 3 Tagen eine kurze Nachfass-Mail."
+        stepsOpen={campaigns.length === 0}
+        steps={[
+          <>Unten eine <strong className="text-ink">Kampagne anlegen</strong>. Die Mailtexte sind vorausgefüllt und passen meist schon.</>,
+          <>Unter <Link href="/leads?entwurf=ja" className="text-brand hover:underline">Leads</Link> die Leads mit Entwurf auswählen und «Zu Kampagne» klicken. Jeder bekommt eine persönliche Einleitung.</>,
+          <>Kampagne öffnen und <strong className="text-ink">Starten</strong>. Instantly verschickt Mo–Fr, 8–17 Uhr, verteilt über Ihre Absender-Adressen.</>,
+          <>Antworten erscheinen automatisch unter <Link href="/antworten" className="text-brand hover:underline">Antworten</Link>.</>,
+        ]}
+      />
 
       {campaigns.length > 0 && (
         <div className={`${card} overflow-x-auto`}>
@@ -54,7 +62,8 @@ export default async function KampagnenPage() {
       )}
 
       <section className={`${card} p-5`} aria-labelledby="neu">
-        <h2 id="neu" className="mb-4 text-sm font-semibold">Neue Kampagne</h2>
+        <h2 id="neu" className="font-semibold">Neue Kampagne anlegen</h2>
+        <p className="mt-1 mb-4 text-sm text-muted">Tipp: Für den ersten Versuch «Testkampagne» anhaken und die Mail an Ihre eigene Adresse schicken.</p>
         <CampaignForm />
       </section>
     </div>

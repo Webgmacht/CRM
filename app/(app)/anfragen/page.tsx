@@ -47,7 +47,7 @@ export default async function AnfragenPage({ searchParams }: PageProps<"/anfrage
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
           <h1 className="text-2xl font-semibold tracking-tight">Anfragen</h1>
-          <p className="mt-1 text-sm text-muted">Klicken Sie auf eine Anfrage, um Details zu sehen und den Status zu ändern.</p>
+          <p className="mt-1 max-w-3xl text-sm text-muted">Firmen, die selbst das Kontaktformular auf webgmacht.ch ausgefüllt haben (getrennt von den Leads der Akquise). Klicken Sie auf eine Anfrage, um Details zu sehen und den Stand von «Neu» bis «Gewonnen» nachzuführen.</p>
         </div>
         <form action="/anfragen" className="flex w-full gap-2 sm:w-auto">
           {status && <input type="hidden" name="status" value={status} />}

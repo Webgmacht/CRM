@@ -1,10 +1,14 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { ArrowRight } from "@phosphor-icons/react/dist/ssr";
+import { ArrowRight, ChatsCircle, CheckCircle, MagicWand, MagnifyingGlass, PaperPlaneTilt } from "@phosphor-icons/react/dist/ssr";
 import { getPageClient } from "@/lib/auth";
 import { PACKAGES, STATUSES, formatChf, formatDate, type ContactRequest } from "@/lib/crm";
 import { StatusBadge } from "@/components/status-badge";
-import { card } from "@/components/ui";
+import { PageHeader } from "@/components/page-header";
+import { buttonPrimary, buttonSecondary, card } from "@/components/ui";
+import { WORKER_ONLINE_MS } from "@/lib/leads";
+
+const isOnline = (lastSeen?: string) => Boolean(lastSeen && Date.now() - Date.parse(lastSeen) < WORKER_ONLINE_MS);
 
 export const metadata: Metadata = { title: "Übersicht" };
 
@@ -16,10 +20,13 @@ const value = (r: Row) => (r.package ? (PACKAGES[r.package]?.price ?? 0) : 0);
 export default async function OverviewPage() {
   const { supabase } = await getPageClient();
   // Eine Runde zur Datenbank: Anfragen und alle Zähler parallel
-  const [{ data, error }, { data: counts }] = await Promise.all([
+  const [{ data, error }, { data: counts }, { data: workers }, { count: running }] = await Promise.all([
     supabase.from("contact_requests").select("id, created_at, name, company, package, status").order("created_at", { ascending: false }),
     supabase.rpc("crm_counts"),
+    supabase.from("workers").select("last_seen").order("last_seen", { ascending: false }).limit(1),
+    supabase.from("jobs").select("id", { count: "exact", head: true }).in("status", ["queued", "running"]),
   ]);
+  const online = isOnline(workers?.[0]?.last_seen);
 
   if (error) {
     return <p className="text-sm text-red-700">Anfragen konnten nicht geladen werden: {error.message}</p>;
@@ -28,14 +35,42 @@ export default async function OverviewPage() {
   const rows = (data ?? []) as Row[];
   const k = (counts ?? {}) as Record<string, number>;
   const [leads, analysiert, entwuerfe, outreach, interessiert, antworten] = [k.leads, k.analysiert, k.entwuerfe, k.outreach, k.interessiert, k.offene_antworten].map((v) => v ?? 0);
-  const funnel = [
-    { label: "Leads", value: leads, href: "/leads" },
-    { label: "Analysiert", value: analysiert, href: "/leads?potenzial=hoch" },
-    { label: "Mit Entwurf", value: entwuerfe, href: "/leads?entwurf=ja" },
-    { label: "In Kampagnen", value: outreach, href: "/kampagnen" },
-    { label: "Offene Antworten", value: antworten, href: "/antworten" },
-    { label: "Interessiert", value: interessiert, href: "/leads?status=interessiert" },
+  const steps = [
+    {
+      icon: MagnifyingGlass,
+      title: "Leads finden",
+      text: "Branche und Kantone wählen: Agents suchen passende Firmen im Web. Oder eine Liste als CSV importieren.",
+      metric: `${leads} Leads`,
+      done: leads > 0,
+      cta: { href: "/agents", label: "Lead-Suche starten" },
+    },
+    {
+      icon: MagicWand,
+      title: "Analysieren und Entwurf",
+      text: "Leads auswählen: Die bestehende Website wird bewertet, und für jede Firma entsteht ein individueller Website-Entwurf.",
+      metric: `${analysiert} analysiert · ${entwuerfe} Entwürfe`,
+      done: entwuerfe > 0,
+      cta: { href: leads ? "/leads?entwurf=nein" : "/leads", label: "Leads auswählen" },
+    },
+    {
+      icon: PaperPlaneTilt,
+      title: "Kampagne senden",
+      text: "Leads mit Entwurf einer Kampagne hinzufügen. Jede Firma bekommt eine persönliche Mail mit dem Link zu ihrem Entwurf.",
+      metric: `${outreach} in Kampagnen`,
+      done: outreach > 0,
+      cta: { href: "/kampagnen", label: "Zu den Kampagnen" },
+    },
+    {
+      icon: ChatsCircle,
+      title: "Antworten bearbeiten",
+      text: "Antworten werden automatisch eingeordnet. Interessierte anrufen, oder den Antwort-Agent antworten lassen.",
+      metric: `${antworten} offen · ${interessiert} interessiert`,
+      done: outreach > 0 && antworten === 0,
+      cta: { href: "/antworten", label: "Antworten ansehen" },
+    },
   ];
+  // Nächster Schritt: offene Antworten haben Vorrang, sonst der erste unerledigte Schritt
+  const next = antworten > 0 ? 3 : Math.max(0, steps.findIndex((st) => !st.done));
   const monthStart = new Date();
   monthStart.setDate(1);
   monthStart.setHours(0, 0, 0, 0);
@@ -61,24 +96,54 @@ export default async function OverviewPage() {
 
   return (
     <div className="space-y-8">
-      <div>
-        <h1 className="text-2xl font-semibold tracking-tight">Übersicht</h1>
-        <p className="mt-1 text-sm text-muted">Akquise-Pipeline und Anfragen aus dem Kontaktformular auf webgmacht.ch.</p>
+      <PageHeader
+        title="Übersicht"
+        intro="So gewinnen Sie neue Kunden: vier Schritte von der Lead-Suche bis zur Antwort. Der hervorgehobene Schritt ist Ihr nächster."
+        actions={
+          <Link
+            href="/agents"
+            title="Der Worker ist das Programm auf Ihrem Mac, das Suchen, Analysen und Entwürfe ausführt."
+            className="inline-flex items-center gap-2 rounded-full bg-surface px-3 py-1.5 text-sm ring-1 ring-line hover:bg-bg"
+          >
+            <span className={`size-2 rounded-full ${online ? "bg-emerald-500" : "bg-rose-500"}`} aria-hidden />
+            {online ? (running ? `${running} Aufträge in Arbeit` : "System bereit") : "Worker offline"}
+          </Link>
+        }
+      />
+
+      <ol className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-4" aria-label="Ablauf">
+        {steps.map((st, i) => {
+          const Icon = st.icon;
+          const isNext = i === next;
+          return (
+            <li
+              key={st.title}
+              className={`${card} relative flex flex-col p-5 ${isNext ? "ring-2 ring-brand shadow-lg shadow-brand/10" : ""}`}
+            >
+              {isNext && (
+                <span className="absolute -top-2.5 left-5 rounded-full bg-brand px-2.5 py-0.5 text-xs font-medium text-white">Nächster Schritt</span>
+              )}
+              <div className="flex items-center gap-3">
+                <span className={`grid size-9 place-items-center rounded-xl ${st.done ? "bg-emerald-50 text-emerald-700" : "bg-brand-soft text-brand-strong"}`}>
+                  {st.done && !isNext ? <CheckCircle size={20} weight="fill" aria-hidden /> : <Icon size={20} aria-hidden />}
+                </span>
+                <span className="text-xs font-medium text-muted">Schritt {i + 1}</span>
+              </div>
+              <h2 className="mt-3 font-semibold">{st.title}</h2>
+              <p className="mt-1 flex-1 text-sm text-muted">{st.text}</p>
+              <p className="mt-3 text-sm font-medium tabular-nums">{st.metric}</p>
+              <Link href={st.cta.href} className={`mt-4 justify-center ${isNext ? buttonPrimary : buttonSecondary}`}>
+                {st.cta.label} <ArrowRight size={14} weight="bold" aria-hidden />
+              </Link>
+            </li>
+          );
+        })}
+      </ol>
+
+      <div className="border-t border-line pt-8">
+        <h2 className="text-lg font-semibold tracking-tight">Anfragen über webgmacht.ch</h2>
+        <p className="mt-1 text-sm text-muted">Firmen, die selbst das Kontaktformular auf Ihrer Website ausgefüllt haben. Wert = gewähltes Paket.</p>
       </div>
-
-      <section aria-labelledby="akquise">
-        <h2 id="akquise" className="mb-3 text-sm font-semibold text-ink">Akquise</h2>
-        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
-          {funnel.map((f) => (
-            <Link key={f.label} href={f.href} className={`${card} p-4 transition hover:border-brand/40`}>
-              <p className="text-xs text-muted">{f.label}</p>
-              <p className="mt-1 text-2xl font-semibold tracking-tight tabular-nums">{f.value}</p>
-            </Link>
-          ))}
-        </div>
-      </section>
-
-      <h2 className="-mb-5 text-sm font-semibold text-ink">Anfragen über die Website</h2>
       <section aria-label="Kennzahlen" className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         {stats.map((s) => (
           <Link key={s.label} href={s.href} className={`${card} p-5 transition hover:border-brand/40`}>

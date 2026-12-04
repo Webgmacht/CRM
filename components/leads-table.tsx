@@ -2,7 +2,7 @@
 
 import { useState, useTransition } from "react";
 import Link from "next/link";
-import { ArrowSquareOut, ChartBar, MagicWand, PaperPlaneTilt, X } from "@phosphor-icons/react";
+import { ArrowSquareOut, ChartBar, CursorClick, MagicWand, PaperPlaneTilt, X } from "@phosphor-icons/react";
 import { addToCampaign, queueForLeads, type ActionResult } from "@/app/pipeline-actions";
 import { leadStatusInfo, OUTREACH_STATUS, POTENTIAL } from "@/lib/leads";
 import { formatDate } from "@/lib/crm";
@@ -55,17 +55,41 @@ export function LeadsTable({ rows, campaigns }: { rows: LeadRow[]; campaigns: { 
 
   return (
     <div className="space-y-3">
+      {selected.size === 0 && (
+        <p className="flex items-center gap-2 text-sm text-muted">
+          <CursorClick size={16} aria-hidden />
+          Kästchen anklicken, um Leads auszuwählen: dann können Sie sie analysieren, Entwürfe erstellen oder einer Kampagne hinzufügen.
+        </p>
+      )}
       {selected.size > 0 && (
-        <div className={`${card} sticky top-16 z-10 space-y-3 border-brand/40 p-3 shadow-sm`}>
+        <div className={`${card} sticky top-28 z-10 space-y-3 md:top-16 border-brand/40 p-3 shadow-sm`}>
           <div className="flex flex-wrap items-center gap-2">
             <span className="px-2 text-sm font-medium">{selected.size} ausgewählt</span>
-            <button type="button" className={buttonSecondary} disabled={pending} onClick={() => setPanel(panel === "analyse" ? null : "analyse")}>
+            <button
+              type="button"
+              title="Bestehende Website bewerten: Design, Handy, Tempo, Google. Setzt das Potenzial."
+              className={buttonSecondary}
+              disabled={pending}
+              onClick={() => setPanel(panel === "analyse" ? null : "analyse")}
+            >
               <ChartBar size={16} aria-hidden /> Analysieren
             </button>
-            <button type="button" className={buttonSecondary} disabled={pending} onClick={() => run(() => queueForLeads("generate_draft", list))}>
+            <button
+              type="button"
+              title="Für jede ausgewählte Firma eine eigene Vorschau-Website erstellen (ca. 3–4 Minuten pro Firma)"
+              className={buttonSecondary}
+              disabled={pending}
+              onClick={() => run(() => queueForLeads("generate_draft", list))}
+            >
               <MagicWand size={16} aria-hidden /> Entwürfe erstellen
             </button>
-            <button type="button" className={buttonSecondary} disabled={pending} onClick={() => setPanel(panel === "kampagne" ? null : "kampagne")}>
+            <button
+              type="button"
+              title="Persönliche Mail mit Link zum Entwurf über eine Instantly-Kampagne senden"
+              className={buttonSecondary}
+              disabled={pending}
+              onClick={() => setPanel(panel === "kampagne" ? null : "kampagne")}
+            >
               <PaperPlaneTilt size={16} aria-hidden /> Zu Kampagne
             </button>
             <button type="button" className="ml-auto rounded-lg p-2 text-muted hover:bg-bg" aria-label="Auswahl aufheben" onClick={() => setSelected(new Set())}>
@@ -74,6 +98,7 @@ export function LeadsTable({ rows, campaigns }: { rows: LeadRow[]; campaigns: { 
           </div>
           {panel === "analyse" && (
             <div className="flex flex-wrap items-end gap-3 border-t border-line pt-3">
+              <p className="w-full text-sm text-muted">Die Analyse dauert ca. 20 Sekunden pro Firma. Bei schwachen Websites kann gleich ein Entwurf folgen.</p>
               <label className="flex flex-col gap-1 text-sm">
                 <span className="font-medium">Danach automatisch Entwurf erstellen</span>
                 <select value={thenDraft} onChange={(e) => setThenDraft(e.target.value)} className={`${input} w-64`}>
@@ -89,9 +114,13 @@ export function LeadsTable({ rows, campaigns }: { rows: LeadRow[]; campaigns: { 
           )}
           {panel === "kampagne" && (
             <div className="flex flex-wrap items-end gap-3 border-t border-line pt-3">
+              <p className="w-full text-sm text-muted">
+                Für jeden Lead wird eine persönliche Einleitung geschrieben und an Instantly übertragen. Gesendet wird erst, wenn die Kampagne aktiv ist.
+                Mit «Testlauf» geht die Mail stattdessen an Ihre eigene Adresse.
+              </p>
               {campaigns.length === 0 ? (
                 <p className="text-sm text-muted">
-                  Noch keine Kampagne. <Link href="/kampagnen" className="text-brand hover:underline">Kampagne anlegen</Link>
+                  Sie haben noch keine Kampagne. <Link href="/kampagnen" className="text-brand hover:underline">Zuerst eine Kampagne anlegen</Link>, dann hier Leads hinzufügen.
                 </p>
               ) : (
                 <>
@@ -147,11 +176,11 @@ export function LeadsTable({ rows, campaigns }: { rows: LeadRow[]; campaigns: { 
                 />
               </th>
               <th scope="col" className="px-3 py-3 font-medium">Firma</th>
-              <th scope="col" className="px-3 py-3 font-medium">Website</th>
-              <th scope="col" className="px-3 py-3 font-medium">Score</th>
-              <th scope="col" className="px-3 py-3 font-medium">Entwurf</th>
-              <th scope="col" className="px-3 py-3 font-medium">Status</th>
-              <th scope="col" className="px-3 py-3 font-medium">Outreach</th>
+              <th scope="col" className="px-3 py-3 font-medium" title="Bestehende Website der Firma">Website</th>
+              <th scope="col" className="px-3 py-3 font-medium" title="Note der bestehenden Website (0–100) und Potenzial: Hoch = Website schwach, gute Verkaufschance">Bewertung</th>
+              <th scope="col" className="px-3 py-3 font-medium" title="Von uns erstellte Vorschau-Website">Entwurf</th>
+              <th scope="col" className="px-3 py-3 font-medium" title="Wo der Lead im Verkauf steht. Ändern Sie ihn beim Lead.">Status</th>
+              <th scope="col" className="px-3 py-3 font-medium" title="Stand der E-Mail-Kampagne für diesen Lead">Mail</th>
               <th scope="col" className="px-3 py-3 text-right font-medium">Erfasst</th>
             </tr>
           </thead>
@@ -179,7 +208,7 @@ export function LeadsTable({ rows, campaigns }: { rows: LeadRow[]; campaigns: { 
                         {p && <Badge label={p.label} tone={p.tone} />}
                       </span>
                     ) : (
-                      <span className="text-muted">offen</span>
+                      <span className="text-muted">nicht analysiert</span>
                     )}
                   </td>
                   <td className="px-3 py-3">
@@ -188,7 +217,7 @@ export function LeadsTable({ rows, campaigns }: { rows: LeadRow[]; campaigns: { 
                         Ansehen <ArrowSquareOut size={14} aria-hidden />
                       </a>
                     ) : (
-                      <span className="text-muted">–</span>
+                      <span className="text-muted">noch keiner</span>
                     )}
                   </td>
                   <td className="px-3 py-3"><Badge label={s.label} tone={s.tone} /></td>

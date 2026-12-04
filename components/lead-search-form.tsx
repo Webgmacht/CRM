@@ -59,6 +59,7 @@ export function LeadSearchForm() {
           ))}
         </div>
       </fieldset>
+      <p className="-mt-1 text-xs text-muted">Ein Agent findet ca. 20 Firmen in rund 3 Minuten; bis zu 3 Agents arbeiten gleichzeitig. 100 Leads dauern also etwa 10 Minuten.</p>
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-[10rem_1fr] sm:items-end">
         <label className="flex flex-col gap-1.5">
           <span className="text-sm font-medium">Anzahl Leads</span>

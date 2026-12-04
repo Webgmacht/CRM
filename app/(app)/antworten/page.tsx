@@ -8,6 +8,7 @@ import { REPLY_CATEGORIES } from "@/lib/leads";
 import { Badge } from "@/components/badge";
 import { AutoRefresh } from "@/components/auto-refresh";
 import { buttonSecondary, card, input } from "@/components/ui";
+import { PageHeader } from "@/components/page-header";
 
 export const metadata: Metadata = { title: "Antworten" };
 
@@ -70,17 +71,24 @@ export default async function AntwortenPage({ searchParams }: PageProps<"/antwor
   return (
     <div className="space-y-6">
       <AutoRefresh active={syncing || autoBusy || pendingSuggestions.size > 0} />
-      <div className="flex flex-wrap items-end justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-semibold tracking-tight">Antworten</h1>
-          <p className="mt-1 text-sm text-muted">Antworten auf Kampagnen-Mails. Der Worker gleicht alle 5 Minuten mit Instantly ab.</p>
-        </div>
-        <form action={syncInstantlyNow}>
-          <button type="submit" className={buttonSecondary} disabled={syncing}>
-            <ArrowsClockwise size={16} aria-hidden /> {syncing ? "Gleicht ab..." : "Jetzt abgleichen"}
-          </button>
-        </form>
-      </div>
+      <PageHeader
+        title="Antworten"
+        stepsOpen={replies.length === 0 && offen}
+        intro="Antworten der Firmen auf Ihre Kampagnen-Mails. Sie werden alle 5 Minuten aus Instantly geholt und automatisch eingeordnet."
+        steps={[
+          <><strong className="text-ink">Interessiert</strong> zuerst bearbeiten: am besten anrufen, solange das Interesse frisch ist.</>,
+          <>Mit «Antwortvorschlag» schreibt Claude einen Entwurf, den Sie in Instantly (Unibox) senden. Oder Sie schalten den Antwort-Agent ein.</>,
+          <>Stimmt die Einordnung nicht, ändern Sie die Kategorie und klicken «Speichern».</>,
+          <>Erledigte Antworten mit «Erledigt» abhaken: Sie verschwinden aus der Liste der offenen.</>,
+        ]}
+        actions={
+          <form action={syncInstantlyNow}>
+            <button type="submit" className={buttonSecondary} disabled={syncing} title="Holt sofort neue Antworten aus Instantly, statt auf den 5-Minuten-Abgleich zu warten">
+              <ArrowsClockwise size={16} aria-hidden /> {syncing ? "Gleicht ab..." : "Jetzt abgleichen"}
+            </button>
+          </form>
+        }
+      />
 
       <section className={`${card} flex flex-wrap items-center gap-4 p-5 ${autoOn ? "ring-2 ring-emerald-500/40" : ""}`}>
         <div className={`grid size-10 place-items-center rounded-xl ${autoOn ? "bg-emerald-50 text-emerald-700" : "bg-bg text-muted"}`}>
@@ -125,7 +133,10 @@ export default async function AntwortenPage({ searchParams }: PageProps<"/antwor
       </nav>
 
       {replies.length === 0 ? (
-        <div className={`${card} px-5 py-14 text-center text-sm text-muted`}>Keine Antworten{offen ? " offen" : ""}.</div>
+        <div className={`${card} px-5 py-14 text-center text-sm text-muted`}>
+          {offen ? "Keine offenen Antworten. " : "Noch keine Antworten. "}
+          Sobald eine Firma auf eine Kampagnen-Mail antwortet, erscheint sie hier.
+        </div>
       ) : (
         <ul className="space-y-4">
           {replies.map((r) => {

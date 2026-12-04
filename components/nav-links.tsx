@@ -2,14 +2,16 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { ChatsCircle, House, MagnifyingGlass, PaperPlaneTilt, Tray, UsersThree } from "@phosphor-icons/react";
 
+// Reihenfolge = Arbeitsablauf: Leads finden → Leads bearbeiten → Kampagne senden → Antworten
 const links = [
-  { href: "/", label: "Übersicht" },
-  { href: "/anfragen", label: "Anfragen" },
-  { href: "/leads", label: "Leads" },
-  { href: "/kampagnen", label: "Kampagnen" },
-  { href: "/antworten", label: "Antworten" },
-  { href: "/agents", label: "Agents" },
+  { href: "/", label: "Übersicht", icon: House, hint: "Ihr Ablauf auf einen Blick und der nächste Schritt" },
+  { href: "/agents", label: "Leads finden", icon: MagnifyingGlass, hint: "Firmen im Web suchen lassen, laufende Aufträge" },
+  { href: "/leads", label: "Leads", icon: UsersThree, hint: "Alle Firmen: analysieren, Entwürfe erstellen, zu Kampagnen hinzufügen" },
+  { href: "/kampagnen", label: "Kampagnen", icon: PaperPlaneTilt, hint: "E-Mail-Kampagnen in Instantly anlegen und starten" },
+  { href: "/antworten", label: "Antworten", icon: ChatsCircle, hint: "Antworten der Firmen auf Ihre Mails, Antwort-Agent" },
+  { href: "/anfragen", label: "Anfragen", icon: Tray, hint: "Anfragen über das Kontaktformular auf webgmacht.ch" },
 ];
 
 export function NavLinks() {
@@ -18,15 +20,18 @@ export function NavLinks() {
     <nav aria-label="Hauptnavigation" className="flex items-center gap-1 overflow-x-auto">
       {links.map((l) => {
         const active = l.href === "/" ? pathname === "/" : pathname.startsWith(l.href);
+        const Icon = l.icon;
         return (
           <Link
             key={l.href}
             href={l.href}
+            title={l.hint}
             aria-current={active ? "page" : undefined}
-            className={`rounded-lg px-3 py-1.5 text-sm font-medium transition-colors ${
+            className={`flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-sm font-medium whitespace-nowrap transition-colors ${
               active ? "bg-brand-soft text-brand-strong" : "text-muted hover:bg-bg hover:text-ink"
             }`}
           >
+            <Icon size={16} weight={active ? "fill" : "regular"} aria-hidden className="hidden lg:block" />
             {l.label}
           </Link>
         );

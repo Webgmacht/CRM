@@ -1,18 +1,19 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { ArrowsClockwise, Power } from "@phosphor-icons/react/dist/ssr";
+import { Power } from "@phosphor-icons/react/dist/ssr";
 import { getPageClient } from "@/lib/auth";
 import { formatDate } from "@/lib/crm";
 import { JOB_STATUSES, JOB_TYPES, WORKER_ONLINE_MS, type Job } from "@/lib/leads";
 import { cancelJob } from "@/app/leads-actions";
-import { restartWorker, syncInstantlyNow } from "@/app/pipeline-actions";
+import { restartWorker } from "@/app/pipeline-actions";
 import { Badge } from "@/components/badge";
 import { AutoRefresh } from "@/components/auto-refresh";
 import { LeadSearchForm } from "@/components/lead-search-form";
 import { PipelineForm } from "@/components/pipeline-form";
 import { buttonSecondary, card } from "@/components/ui";
+import { PageHeader } from "@/components/page-header";
 
-export const metadata: Metadata = { title: "Agents" };
+export const metadata: Metadata = { title: "Leads finden" };
 
 /** Serverseitig pro Aufruf gerendert: "jetzt" ist der Zeitpunkt der Anfrage. */
 const isOnline = (lastSeen?: string) => Boolean(lastSeen && Date.now() - Date.parse(lastSeen) < WORKER_ONLINE_MS);
@@ -89,59 +90,69 @@ export default async function AgentsPage() {
   return (
     <div className="space-y-8">
       <AutoRefresh active={busy} />
-      <div className="flex flex-wrap items-end justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-semibold tracking-tight">Agents</h1>
-          <p className="mt-1 text-sm text-muted">Aufträge starten und verfolgen. Der Worker auf dem Mac arbeitet sie ab, KI-Aufträge mit Claude Code.</p>
-        </div>
-        <div className="flex items-center gap-2 text-sm" title={worker ? `Zuletzt gemeldet: ${formatDate(worker.last_seen)}` : undefined}>
-          <span className={`size-2.5 rounded-full ${online ? "bg-emerald-500" : "bg-zinc-300"}`} aria-hidden />
-          {online ? (
-            <span>Worker online{queued ? ` · ${queued} in der Warteschlange` : ""}</span>
-          ) : (
-            <span className="text-muted">Worker offline{worker ? ` (zuletzt ${formatDate(worker.last_seen)})` : ""}. Aufträge warten, bis er läuft.</span>
-          )}
-          <form action={restartWorker}>
-            <button type="submit" title="Beendet den Worker, der Mac startet ihn sofort neu. Laufende Aufträge werden abgebrochen." className={`${buttonSecondary} px-3 py-1`}>
-              <Power size={14} aria-hidden /> Neu starten
-            </button>
-          </form>
-        </div>
-      </div>
+      <PageHeader
+        title="Leads finden"
+        stepsOpen={jobs.length === 0}
+        intro="Lassen Sie KI-Agents passende Firmen im Web suchen und deren Websites automatisch bewerten. Alles läuft im Hintergrund auf Ihrem Mac, Sie können die Seite verlassen."
+        steps={[
+          <>Branche eingeben (Vorschläge erscheinen beim Tippen) und einen oder mehrere <strong className="text-ink">Kantone</strong> anklicken.</>,
+          <>Anzahl wählen oder <strong className="text-ink">Unbegrenzt</strong> für eine Suche über Nacht. Mit «Stoppen» beenden Sie sie jederzeit.</>,
+          <>Gefundene Firmen erscheinen laufend unter <Link href="/leads" className="text-brand hover:underline">Leads</Link>. Doppelte werden automatisch übersprungen.</>,
+          <>Mit «Analyse starten» werden die neuen Leads bewertet und bei schwacher Website gleich ein Entwurf erstellt.</>,
+        ]}
+        actions={
+          <div
+            className="flex items-center gap-2 text-sm"
+            title={worker ? `Der Worker ist das Programm auf Ihrem Mac, das alle Aufträge ausführt. Zuletzt gemeldet: ${formatDate(worker.last_seen)}` : undefined}
+          >
+            <span className={`size-2.5 rounded-full ${online ? "bg-emerald-500" : "bg-rose-500"}`} aria-hidden />
+            {online ? (
+              <span>Bereit{queued ? ` · ${queued} warten` : ""}</span>
+            ) : (
+              <span className="text-muted">Worker offline{worker ? ` (zuletzt ${formatDate(worker.last_seen)})` : ""}: Aufträge warten, bis er wieder läuft.</span>
+            )}
+            <form action={restartWorker}>
+              <button
+                type="submit"
+                title="Nur nötig, wenn etwas hängt: beendet den Worker, der Mac startet ihn sofort neu. Laufende Aufträge werden danach fortgesetzt."
+                className={`${buttonSecondary} px-3 py-1`}
+              >
+                <Power size={14} aria-hidden /> Neu starten
+              </button>
+            </form>
+          </div>
+        }
+      />
 
       <div className="grid grid-cols-1 gap-6 xl:grid-cols-2">
         <section className={`${card} p-5`} aria-labelledby="suche">
-          <h2 id="suche" className="text-sm font-semibold">1. Lead-Suche</h2>
-          <p className="mt-1 mb-4 text-sm text-muted">Sucht Unternehmen einer Branche in einer Region im Web und legt sie als Leads an. Vorhandene Firmen werden übersprungen.</p>
+          <h2 id="suche" className="font-semibold">Neue Leads suchen</h2>
+          <p className="mt-1 mb-4 text-sm text-muted">Agents durchsuchen Branchenverzeichnisse, Karten und Websites und legen die Firmen mit Kontaktdaten als Leads an.</p>
           <LeadSearchForm />
         </section>
-        <section className={`${card} space-y-6 p-5`} aria-labelledby="pipeline">
+        <section className={`${card} space-y-4 p-5`} aria-labelledby="pipeline">
           <div>
-            <h2 id="pipeline" className="text-sm font-semibold">2. Analyse und Entwürfe</h2>
-            <p className="mt-1 mb-4 text-sm text-muted">
-              Analysiert die nächsten Leads (Screenshots, Mobile, Tempo, SEO) und erstellt bei Bedarf automatisch einen Website-Entwurf. Einzelne Leads starten Sie in der{" "}
-              <Link href="/leads" className="text-brand hover:underline">Leads-Liste</Link>.
+            <h2 id="pipeline" className="font-semibold">Neue Leads automatisch analysieren</h2>
+            <p className="mt-1 text-sm text-muted">
+              Bewertet die Websites der noch nicht analysierten Leads (Design, Handy, Tempo, Google) und erstellt bei Bedarf gleich einen Entwurf.
+              Einzelne Leads wählen Sie stattdessen in der <Link href="/leads" className="text-brand hover:underline">Leads-Liste</Link> aus.
             </p>
-            <PipelineForm open={openLeads ?? 0} />
           </div>
-          <div className="border-t border-line pt-5">
-            <h2 className="text-sm font-semibold">3. Outreach</h2>
-            <p className="mt-1 mb-3 text-sm text-muted">
-              Leads in der Leads-Liste auswählen und «Zu Kampagne». Kampagnen unter <Link href="/kampagnen" className="text-brand hover:underline">Kampagnen</Link>, Antworten unter{" "}
-              <Link href="/antworten" className="text-brand hover:underline">Antworten</Link>.
+          <PipelineForm open={openLeads ?? 0} />
+          <div className="rounded-xl bg-bg p-4 text-sm text-muted">
+            <p className="font-medium text-ink">Was bedeutet «Potenzial»?</p>
+            <p className="mt-1">
+              <strong className="text-rose-700">Hoch</strong>: keine oder schwache Website, gute Verkaufschance.{" "}
+              <strong className="text-amber-800">Mittel</strong>: Website mit deutlichen Mängeln.{" "}
+              <strong className="text-ink">Tief</strong>: Website ist schon gut.
             </p>
-            <form action={syncInstantlyNow}>
-              <button type="submit" className={buttonSecondary}>
-                <ArrowsClockwise size={16} aria-hidden /> Instantly jetzt abgleichen
-              </button>
-            </form>
           </div>
         </section>
       </div>
 
       {usage.size > 0 && (
         <section aria-labelledby="nutzung">
-          <h2 id="nutzung" className="mb-3 text-sm font-semibold">Nutzung letzte 7 Tage</h2>
+          <h2 id="nutzung" className="mb-3 text-sm font-semibold">Aufträge der letzten 7 Tage</h2>
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
             {[...usage].map(([type, u]) => (
               <div key={type} className={`${card} p-4`}>
@@ -157,11 +168,14 @@ export default async function AgentsPage() {
       )}
 
       <section aria-labelledby="auftraege" className={card}>
-        <h2 id="auftraege" className="border-b border-line px-5 py-4 text-sm font-semibold">Aufträge</h2>
+        <div className="border-b border-line px-5 py-4">
+          <h2 id="auftraege" className="font-semibold">Aufträge</h2>
+          <p className="mt-0.5 text-sm text-muted">Alles, was die Agents gerade tun oder getan haben. Aktualisiert sich automatisch.</p>
+        </div>
         {error ? (
           <p className="px-5 py-6 text-sm text-red-700">Aufträge konnten nicht geladen werden: {error.message}</p>
         ) : jobs.length === 0 ? (
-          <p className="px-5 py-10 text-center text-sm text-muted">Noch keine Aufträge.</p>
+          <p className="px-5 py-10 text-center text-sm text-muted">Noch keine Aufträge. Starten Sie oben eine Lead-Suche.</p>
         ) : (
           <ul className="divide-y divide-line">
             {jobs.map((j) => {
