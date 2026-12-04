@@ -21,15 +21,6 @@ export default async function LeadsPage({ searchParams }: PageProps<"/leads">) {
 
   const { supabase } = await requireCrmUser();
 
-  // Zählen in der Datenbank (eine Abfrage liefert höchstens 1000 Zeilen, das reicht nicht für grosse Importe).
-  const countOf = async (s: string | null) => {
-    let c = supabase.from("companies").select("id", { count: "exact", head: true });
-    if (s) c = c.eq("status", s);
-    return (await c).count ?? 0;
-  };
-  const [total, ...perStatus] = await Promise.all([countOf(null), ...LEAD_STATUSES.map((s) => countOf(s.id))]);
-  const counts = new Map(LEAD_STATUSES.map((s, i) => [s.id as string, perStatus[i]]));
-
   let query = supabase
     .from("companies")
     .select(
@@ -48,10 +39,15 @@ export default async function LeadsPage({ searchParams }: PageProps<"/leads">) {
       `name.ilike.%${q}%,ort.ilike.%${q}%,branche.ilike.%${q}%,email.ilike.%${q}%,domain.ilike.%${q}%,quelle.ilike.%${q}%`,
     );
   }
-  const [{ data, error, count }, { data: campaigns }] = await Promise.all([
+  // Eine Runde zur Datenbank: Liste, Zähler (eine Funktion statt 8 Abfragen) und Kampagnen parallel
+  const [{ data, error, count }, { data: campaigns }, { data: countData }] = await Promise.all([
     query,
     supabase.from("campaigns").select("id, name, is_test").not("instantly_id", "is", null).order("created_at", { ascending: false }),
+    supabase.rpc("crm_counts"),
   ]);
+  const k = (countData ?? {}) as { leads?: number; per_status?: Record<string, number> };
+  const total = k.leads ?? 0;
+  const counts = new Map(Object.entries(k.per_status ?? {}));
   const rows = (data ?? []) as LeadRow[];
 
   const href = (patch: Record<string, string | null>) => {

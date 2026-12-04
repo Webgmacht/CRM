@@ -15,28 +15,19 @@ const value = (r: Row) => (r.package ? (PACKAGES[r.package]?.price ?? 0) : 0);
 
 export default async function OverviewPage() {
   const { supabase } = await requireCrmUser();
-  const { data, error } = await supabase
-    .from("contact_requests")
-    .select("id, created_at, name, company, package, status")
-    .order("created_at", { ascending: false });
+  // Eine Runde zur Datenbank: Anfragen und alle Zähler parallel
+  const [{ data, error }, { data: counts }] = await Promise.all([
+    supabase.from("contact_requests").select("id, created_at, name, company, package, status").order("created_at", { ascending: false }),
+    supabase.rpc("crm_counts"),
+  ]);
 
   if (error) {
     return <p className="text-sm text-red-700">Anfragen konnten nicht geladen werden: {error.message}</p>;
   }
 
   const rows = (data ?? []) as Row[];
-
-  // Akquise-Trichter (Leads → Analyse → Entwurf → Outreach → Antworten)
-  const count = async (build: (q: ReturnType<typeof base>) => ReturnType<typeof base>) => (await build(base())).count ?? 0;
-  const base = () => supabase.from("companies").select("id", { count: "exact", head: true });
-  const [leads, analysiert, entwuerfe, outreach, interessiert, antworten] = await Promise.all([
-    count((q) => q),
-    count((q) => q.not("analyzed_at", "is", null)),
-    count((q) => q.not("preview_url", "is", null)),
-    count((q) => q.in("outreach_status", ["uebertragen", "gesendet", "geantwortet", "interessiert", "abgemeldet"])),
-    count((q) => q.eq("status", "interessiert")),
-    supabase.from("replies").select("id", { count: "exact", head: true }).eq("handled", false).then((r) => r.count ?? 0),
-  ]);
+  const k = (counts ?? {}) as Record<string, number>;
+  const [leads, analysiert, entwuerfe, outreach, interessiert, antworten] = [k.leads, k.analysiert, k.entwuerfe, k.outreach, k.interessiert, k.offene_antworten].map((v) => v ?? 0);
   const funnel = [
     { label: "Leads", value: leads, href: "/leads" },
     { label: "Analysiert", value: analysiert, href: "/leads?potenzial=hoch" },

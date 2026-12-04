@@ -160,4 +160,8 @@ await recoverStale();
 await heartbeat();
 setInterval(heartbeat, HEARTBEAT_MS);
 setInterval(() => syncInstantly().catch((e) => log("Instantly-Abgleich fehlgeschlagen:", e.message)), SYNC_MS);
+// CRM warm halten: Netlify-Funktionen schlafen nach einigen Minuten ein, der erste Aufruf danach dauert sonst 2-3 s
+const keepWarm = () => fetch(`${process.env.CRM_URL || "https://crm.webgmacht.ch"}/api/health`, { signal: AbortSignal.timeout(15_000) }).catch(() => {});
+keepWarm();
+setInterval(keepWarm, 4 * 60_000);
 await loop();
