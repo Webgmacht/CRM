@@ -33,7 +33,33 @@ CRM, nie nach Zeitplan.
 - Dauerbetrieb: `~/Library/LaunchAgents/ch.webgmacht.worker.plist`
   (`launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/ch.webgmacht.worker.plist`), Log in
   `~/Library/Logs/webgmacht-worker.log`
-- Claude darf im Worker nur WebSearch und WebFetch nutzen; das Ergebnis kommt als strukturiertes JSON zurück
+- Claude darf im Worker keine Shell und keine Dateien schreiben; gelesen werden nur Dateien im Arbeitsordner des
+  Auftrags (z.B. die Bilder eines Entwurfs). Ergebnisse kommen als strukturiertes JSON zurück.
+- Einrichtung: `cd worker && npm install && npx playwright install chromium`
+- `worker.env` braucht zusätzlich `NETLIFY_PREVIEW_SITE_ID` und `PREVIEW_BASE_URL`; Netlify- und Instantly-Key liegen in
+  `~/.config/webgmacht/netlify.key` bzw. `instantly.key`
+- Previews nach Template-Änderungen neu rendern (ohne Claude): `cd worker && npm run rerender`
+
+### Aufträge
+
+| Typ | KI | Was passiert |
+| --- | --- | --- |
+| `lead_search` | ja | Firmen nach Branche/Region im Web suchen |
+| `analyze_website` | nein | Screenshots, Mobile-Check, Lighthouse, Score und Potenzial; optional danach Entwurf |
+| `generate_draft` | ja | Inhalte und Bildauswahl durch Claude, Rendering mit `worker/template`, Deploy auf die Preview-Site, QA |
+| `write_outreach` | ja | Persönliche Einleitung pro Lead, Outreach anlegen, nach Instantly übertragen |
+| `instantly_campaign` / `push_instantly` / `instantly_sync` | nein | Kampagnen anlegen/starten/pausieren, Leads übertragen, Abgleich (zusätzlich alle 5 Min. automatisch) |
+| `reply_suggestion` | ja | Antwortvorschlag auf eine eingegangene Antwort |
+
+## Deploy
+
+CRM: https://crm.webgmacht.ch (Netlify-Projekt `webgmacht-crm`). Deploy von diesem Ordner aus:
+
+```bash
+NETLIFY_AUTH_TOKEN=$(cat ~/.config/webgmacht/netlify.key) netlify deploy --build --prod --site webgmacht-crm
+```
+
+Previews: Netlify-Projekt `webgmacht-previews` (öffentlich, `noindex`), wird vom Worker veröffentlicht.
 
 ## Einrichtung
 
