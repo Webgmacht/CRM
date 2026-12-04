@@ -11,7 +11,13 @@ export function ensurePreviewRoot() {
     "index.html": `<!doctype html><html lang="de-CH"><head><meta charset="utf-8"><meta name="robots" content="noindex"><meta name="viewport" content="width=device-width,initial-scale=1"><title>webgmacht.ch Entwürfe</title><style>body{font-family:system-ui,sans-serif;display:grid;place-items:center;min-height:100vh;margin:0;color:#0a1530;background:#f5f7fb}a{color:#1e63ff}</style></head><body><p>Entwürfe von <a href="https://webgmacht.ch">webgmacht.ch</a></p></body></html>`,
     "robots.txt": "User-agent: *\nDisallow: /\n",
     "404.html": `<!doctype html><html lang="de-CH"><head><meta charset="utf-8"><meta name="robots" content="noindex"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Entwurf nicht verfügbar</title><style>body{font-family:system-ui,sans-serif;display:grid;place-items:center;min-height:100vh;margin:0;color:#0a1530;background:#f5f7fb;text-align:center;padding:24px}a{color:#1e63ff}</style></head><body><div><h1 style="font-size:1.4rem">Dieser Entwurf ist nicht mehr verfügbar.</h1><p>Mehr über unsere Websites: <a href="https://webgmacht.ch">webgmacht.ch</a></p></div></body></html>`,
-    _headers: "/*\n  X-Robots-Tag: noindex, nofollow\n  X-Content-Type-Options: nosniff\n  Referrer-Policy: strict-origin-when-cross-origin\n",
+    // CSP: Entwürfe schreibt Claude selbst. Nur eigene Bilder, Google Fonts und die Karte; keine fremden Skripte,
+    // keine Formulare, keine Verbindungen nach aussen (Schutz, falls Website-Inhalte Claude manipulieren wollen).
+    _headers:
+      "/*\n  X-Robots-Tag: noindex, nofollow\n  X-Content-Type-Options: nosniff\n  Referrer-Policy: strict-origin-when-cross-origin\n" +
+      "  Content-Security-Policy: default-src 'none'; img-src 'self' data:; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; " +
+      "font-src https://fonts.gstatic.com; script-src 'unsafe-inline'; frame-src https://maps.google.com https://www.google.com; " +
+      "connect-src 'none'; form-action 'none'; base-uri 'none'; frame-ancestors 'self'\n",
   };
   for (const [name, content] of Object.entries(files)) {
     const f = path.join(dir, name);

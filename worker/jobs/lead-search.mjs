@@ -11,6 +11,7 @@ import { runClaude } from "../lib/claude.mjs";
  * nach jedem Fund sofort ergänzt. Funde werden laufend gespeichert und erscheinen direkt im CRM.
  */
 
+const FREEMAIL = /^(gmail|googlemail|bluewin|hotmail|outlook|live|gmx|yahoo|icloud|me|mac|sunrise|swissonline|hispeed|quickline|green|vtxmail|bluemail|protonmail|proton|web|t-online|aol|msn|mail|datacomm|tele2|freesurf|netplus|ticino|swisscom)\./i;
 const PRO_AGENT = 20; // Leads pro Such-Agent: so bleibt jede Suche gründlich
 const PARALLEL = Math.max(1, Number(process.env.LEAD_PARALLEL || 3));
 
@@ -141,6 +142,9 @@ export async function leadSearch(job, progress, signal) {
     for (const r of raw) {
       const l = cleanLeadInput(r ?? {});
       if (!l) continue;
+      // Keine Website angegeben, aber Firmen-E-Mail: deren Domain ist fast immer die Website
+      const domain = l.email?.split("@")[1];
+      if (!l.website && domain && !FREEMAIL.test(domain)) l.website = `https://${domain}`;
       found++;
       const keys = keysOf(l);
       if (keys.some((k) => seen.has(k))) {

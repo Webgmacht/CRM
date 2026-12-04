@@ -5,9 +5,10 @@ import { config } from "./env.mjs";
 
 /**
  * Startet Claude Code (Webgmacht-Profil, Abo-Login) im Druckmodus und liefert das strukturierte Ergebnis.
- * Claude darf nur die übergebenen Werkzeuge nutzen (keine Dateien, keine Shell).
+ * Claude darf nur die übergebenen Werkzeuge nutzen (keine Shell). Schreiben nur, wenn `writable` Dateien nennt,
+ * und dann ausschliesslich diese Dateien im Arbeitsordner (andere Pfade lehnt Claude Code im Druckmodus ab).
  */
-export function runClaude({ prompt, schema, allowedTools = [], model, maxTurns = 120, onTool, signal, cwd }) {
+export function runClaude({ prompt, schema, allowedTools = [], writable = [], model, maxTurns = 120, onTool, signal, cwd }) {
   return new Promise((resolve, reject) => {
     mkdirSync(config.dataDir, { recursive: true });
     const childEnv = { ...process.env, CLAUDE_CONFIG_DIR: config.claudeConfigDir };
@@ -19,12 +20,13 @@ export function runClaude({ prompt, schema, allowedTools = [], model, maxTurns =
       "-p", prompt,
       "--output-format", "stream-json", "--verbose",
       "--json-schema", JSON.stringify(schema),
-      "--disallowedTools", "Bash", "Edit", "Write", "NotebookEdit", "Task",
+      "--disallowedTools", "Bash", "NotebookEdit", "Task", ...(writable.length ? [] : ["Edit", "Write"]),
       "--strict-mcp-config",
       "--no-session-persistence",
       "--max-turns", String(maxTurns),
     ];
-    if (allowedTools.length) args.push("--allowedTools", ...allowedTools);
+    const allowed = [...allowedTools, ...writable.flatMap((f) => [`Write(./${f})`, `Edit(./${f})`])];
+    if (allowed.length) args.push("--allowedTools", ...allowed);
     if (model) args.push("--model", model);
 
     const child = spawn(config.claudeBin, args, { cwd: cwd ?? config.dataDir, env: childEnv, stdio: ["ignore", "pipe", "pipe"] });

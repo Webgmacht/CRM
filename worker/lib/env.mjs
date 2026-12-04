@@ -35,6 +35,8 @@ export const config = {
   claudeConfigDir: env.WEBGMACHT_CLAUDE_CONFIG_DIR || path.join(HOME, ".claude-zweitaccount"),
   /** Modell für Entwürfe/Texte: schnell. Lead-Suche nutzt das Standardmodell des Profils. */
   draftModel: env.CLAUDE_MODEL_DRAFT || "sonnet",
+  // Individuelles Design: eigenes Modell einstellbar (z.B. "opus" für noch mehr Qualität, dauert länger)
+  designModel: env.CLAUDE_MODEL_DESIGN || env.CLAUDE_MODEL_DRAFT || "sonnet",
   searchModel: env.CLAUDE_MODEL || "",
   dataDir: path.join(HOME, ".local/share/webgmacht-worker"),
   previewsDir: path.join(HOME, ".local/share/webgmacht-worker/previews"),

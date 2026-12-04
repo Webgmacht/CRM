@@ -11,7 +11,7 @@ import { renderSite } from "../template/render.mjs";
 
 const { data: drafts, error } = await db
   .from("website_drafts")
-  .select("company_id, slug, version, content, companies(*)")
+  .select("company_id, slug, version, template, content, companies(*)")
   .order("created_at", { ascending: false });
 if (error) throw error;
 
@@ -21,6 +21,8 @@ ensurePreviewRoot();
 for (const d of drafts) {
   if (seen.has(d.company_id)) continue;
   seen.add(d.company_id);
+  // Individuell gestaltete Entwürfe stammen nicht aus dem Template und bleiben unverändert
+  if (d.template === "individuell") continue;
   const dir = path.join(config.previewsDir, d.slug);
   if (!existsSync(dir)) continue;
   const files = existsSync(path.join(dir, "img")) ? readdirSync(path.join(dir, "img")).map((f) => `img/${f}`) : [];

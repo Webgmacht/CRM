@@ -55,11 +55,42 @@ const EXTRACT = () => {
     .filter((l) => l.text && l.href && new URL(l.href).hostname.replace(/^www\./, "") === host)
     .slice(0, 25);
 
-  const images = [...document.images]
-    .filter((i) => i.naturalWidth >= 500 && i.naturalHeight >= 280 && !/logo|icon|sprite/i.test(i.src + i.alt + i.className))
-    .map((i) => ({ src: i.currentSrc || i.src, w: i.naturalWidth, h: i.naturalHeight, alt: txt(i.alt).slice(0, 120) }))
-    .filter((i) => /^https?:/.test(i.src))
-    .slice(0, 16);
+  // Fotos: <img> (grösste srcset-Variante, Lazy-Loading-Attribute) und CSS-Hintergrundbilder (Slider, Hero-Bereiche)
+  const largestSrc = (i) => {
+    const set = i.getAttribute("srcset") || i.getAttribute("data-srcset") || "";
+    let best = null;
+    let bestW = 0;
+    for (const part of set.split(",")) {
+      const [u, d] = part.trim().split(/\s+/);
+      const w = parseInt(d, 10) || 0;
+      if (u && w >= bestW) {
+        best = u;
+        bestW = w;
+      }
+    }
+    return abs(best || i.getAttribute("data-src") || i.getAttribute("data-lazy-src") || i.currentSrc || i.src);
+  };
+  const imgs = [...document.images]
+    .filter((i) => {
+      const r = i.getBoundingClientRect();
+      const w = Math.max(i.naturalWidth, r.width);
+      const h = Math.max(i.naturalHeight, r.height);
+      return w >= 400 && h >= 260 && !/logo|icon|sprite|badge|siegel|award/i.test(i.src + i.alt + i.className);
+    })
+    .map((i) => ({ src: largestSrc(i), w: Math.max(i.naturalWidth, Math.round(i.getBoundingClientRect().width)), h: Math.max(i.naturalHeight, Math.round(i.getBoundingClientRect().height)), alt: txt(i.alt).slice(0, 120) }));
+  const bgs = [...document.querySelectorAll("section, div, header, figure, a, li, span")]
+    .slice(0, 4000)
+    .map((e) => {
+      const r = e.getBoundingClientRect();
+      if (r.width < 400 || r.height < 260) return null;
+      const m = getComputedStyle(e).backgroundImage.match(/url\(["']?([^"')]+)["']?\)/);
+      return m ? { src: abs(m[1]), w: Math.round(r.width), h: Math.round(r.height), alt: "" } : null;
+    })
+    .filter(Boolean);
+  const imgSeen = new Set();
+  const images = [...imgs, ...bgs]
+    .filter((i) => i.src && /^https?:/.test(i.src) && !/\.svg(\?|$)/i.test(i.src) && !imgSeen.has(i.src) && imgSeen.add(i.src))
+    .slice(0, 24);
   const ogImage = abs(meta("og:image")) || null;
 
   const logoEl =
@@ -149,7 +180,8 @@ async function dismissCookieBanner(page) {
   return false;
 }
 
-const SUBPAGE_HINT = /leistung|angebot|dienst|service|preise|preis|behandlung|produkte|über|ueber|about|team|wir|portrait/i;
+const SUBPAGE_HINT = /leistung|angebot|dienst|service|preise|preis|behandlung|produkte|über|ueber|about|team|wir|portrait|galerie|gallery|bilder|referenz|projekt|arbeiten|impression|portfolio/i;
+const PHOTO_PAGE = /galerie|gallery|bilder|referenz|projekt|arbeiten|impression|portfolio|team/i;
 
 async function runLighthouse(url) {
   const chrome = await chromeLauncher.launch({
@@ -317,11 +349,21 @@ export async function analyzeCompany(company, { jobId = null, progress, lighthou
 
     // Unterseiten (Angebot, Über uns) für die Entwurfs-Texte
     const subpages = [];
-    for (const l of content.nav.filter((n) => SUBPAGE_HINT.test(n.text) && n.href !== finalUrl).slice(0, 3)) {
+    // Text-Unterseiten (Angebot, Über uns) und Bilder-Unterseiten (Galerie, Referenzen, Team)
+    const candidates = content.nav.filter((n) => SUBPAGE_HINT.test(n.text) && n.href.split("#")[0] !== finalUrl.split("#")[0]);
+    const picks = [...candidates.filter((n) => !PHOTO_PAGE.test(n.text)).slice(0, 3), ...candidates.filter((n) => PHOTO_PAGE.test(n.text)).slice(0, 2)];
+    for (const l of picks) {
       try {
         await page.goto(l.href, { waitUntil: "domcontentloaded", timeout: 15_000 });
+        await page.evaluate(async () => {
+          for (let y = 0; y < document.body.scrollHeight && y < 6000; y += 800) {
+            window.scrollTo(0, y);
+            await new Promise((r) => setTimeout(r, 100));
+          }
+        }).catch(() => {});
+        await page.waitForTimeout(300);
         const sub = await page.evaluate(EXTRACT);
-        subpages.push({ title: l.text, url: l.href, text: sub.text.slice(0, 2000), images: sub.images.slice(0, 6) });
+        subpages.push({ title: l.text, url: l.href, text: sub.text.slice(0, 2000), images: sub.images.slice(0, PHOTO_PAGE.test(l.text) ? 14 : 6) });
         if (!content.hours && sub.hours) content.hours = sub.hours;
         for (const e of sub.emails) if (!content.emails.includes(e)) content.emails.push(e);
         for (const p of sub.phones) if (!content.phones.includes(p)) content.phones.push(p);
@@ -419,4 +461,36 @@ export async function analyzeWebsite(job, progress) {
     res.draft_queued = true;
   }
   return res;
+}
+
+/**
+ * Öffnet fremde Seiten über eine Firma (Verzeichniseinträge, Social-Media-Profile, Presseartikel)
+ * und liefert die grossen Bilder darauf. Für Entwürfe von Firmen ohne eigene Fotos.
+ */
+export async function pageImages(urls, { perPage = 10 } = {}) {
+  const ctx = await newContext("desktop");
+  const out = [];
+  try {
+    const page = await ctx.newPage();
+    for (const url of urls) {
+      try {
+        await page.goto(url, { waitUntil: "domcontentloaded", timeout: 15_000 });
+        await dismissCookieBanner(page);
+        await page.evaluate(async () => {
+          for (let y = 0; y < document.body.scrollHeight && y < 5000; y += 800) {
+            window.scrollTo(0, y);
+            await new Promise((r) => setTimeout(r, 120));
+          }
+        }).catch(() => {});
+        await page.waitForTimeout(600);
+        const c = await page.evaluate(EXTRACT);
+        out.push(...c.images.slice(0, perPage).map((i) => ({ ...i, page: url })));
+      } catch {
+        // Seite nicht ladbar: überspringen
+      }
+    }
+  } finally {
+    await ctx.close().catch(() => {});
+  }
+  return out;
 }
