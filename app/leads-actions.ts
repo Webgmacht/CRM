@@ -112,7 +112,7 @@ export async function startLeadSearch(_prev: SearchState, formData: FormData): P
   const nurOhneWebsite = formData.get("ohne_website") === "on";
 
   if (!branche || !region) return { error: "Bitte Branche und Region angeben." };
-  if (!(anzahl >= 1 && anzahl <= 100)) return { error: "Anzahl muss zwischen 1 und 100 liegen." };
+  if (!(anzahl >= 1 && anzahl <= 500)) return { error: "Anzahl muss zwischen 1 und 500 liegen." };
 
   const { error } = await supabase
     .from("jobs")

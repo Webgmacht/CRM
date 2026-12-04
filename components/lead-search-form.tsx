@@ -28,7 +28,7 @@ export function LeadSearchForm() {
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-[10rem_1fr] sm:items-end">
         <label className="flex flex-col gap-1.5">
           <span className="text-sm font-medium">Anzahl Leads</span>
-          <input name="anzahl" type="number" min={1} max={100} defaultValue={20} required className={input} />
+          <input name="anzahl" type="number" min={1} max={500} defaultValue={20} required className={input} />
         </label>
         <label className="flex items-center gap-2 pb-2 text-sm">
           <input name="ohne_website" type="checkbox" className="size-4 accent-[var(--brand)]" />

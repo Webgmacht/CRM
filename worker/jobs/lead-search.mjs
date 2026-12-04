@@ -1,6 +1,18 @@
+import { appendFileSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
+import path from "node:path";
 import { cleanLeadInput } from "../../lib/leads.ts";
 import { config, db } from "../lib/env.mjs";
 import { runClaude } from "../lib/claude.mjs";
+
+/**
+ * Lead-Suche mit mehreren Agents.
+ * Ein Planer teilt die Region in Teilgebiete auf; mehrere Such-Agents arbeiten parallel je ein Teilgebiet ab.
+ * Abstimmung lokal auf dem Mac: Alle Agents lesen die gemeinsame Datei bekannt.txt, die der Koordinator
+ * nach jedem Fund sofort ergänzt. Funde werden laufend gespeichert und erscheinen direkt im CRM.
+ */
+
+const PRO_AGENT = 20; // Leads pro Such-Agent: so bleibt jede Suche gründlich
+const PARALLEL = Math.max(1, Number(process.env.LEAD_PARALLEL || 3));
 
 const LEAD_SCHEMA = {
   type: "object",
@@ -30,76 +42,252 @@ const LEAD_SCHEMA = {
   required: ["companies"],
 };
 
+const PLAN_SCHEMA = {
+  type: "object",
+  properties: { gebiete: { type: "array", items: { type: "string" } } },
+  required: ["gebiete"],
+};
+
+// ---------- Duplikat-Erkennung (Domain, Name+Ort ohne Rechtsform, E-Mail, Telefon) ----------
+
+const RECHTSFORM = /\b(gmbh|ag|sa|sarl|klg|kg|inh|inhaber|inhaberin|einzelfirma|genossenschaft|co)\b/g;
+export const normName = (s) =>
+  String(s ?? "")
+    .toLowerCase()
+    .normalize("NFKD")
+    .replace(/[̀-ͯ]/g, "")
+    .replace(/[^a-z0-9]+/g, " ")
+    .replace(RECHTSFORM, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+const normDomain = (w) => {
+  if (!w) return "";
+  try {
+    return new URL(/^[a-z]+:\/\//i.test(w) ? w : `https://${w}`).hostname.replace(/^www\./, "").toLowerCase();
+  } catch {
+    return "";
+  }
+};
+export const normPhone = (t) => {
+  let d = String(t ?? "").replace(/\D/g, "");
+  if (d.startsWith("0041")) d = d.slice(4);
+  else if (d.startsWith("41") && d.length === 11) d = d.slice(2);
+  d = d.replace(/^0/, "");
+  return d.length >= 9 ? d : "";
+};
+export const keysOf = (c) =>
+  [
+    normDomain(c.website ?? c.domain) && `d:${normDomain(c.website ?? c.domain)}`,
+    normName(c.name) && `n:${normName(c.name)}|${normName(c.ort)}`,
+    c.email && `e:${String(c.email).toLowerCase().trim()}`,
+    normPhone(c.telefon) && `t:${normPhone(c.telefon)}`,
+  ].filter(Boolean);
+
+async function loadExisting() {
+  const rows = [];
+  for (let from = 0; ; from += 1000) {
+    const { data, error } = await db.from("companies").select("name, ort, domain, email, telefon, branche").range(from, from + 999);
+    if (error) throw new Error(`Bestehende Leads konnten nicht geladen werden: ${error.message}`);
+    rows.push(...(data ?? []));
+    if (!data || data.length < 1000) return rows;
+  }
+}
+
+const line = (c) => [c.name, c.ort, c.domain ?? normDomain(c.website), c.email, c.telefon].filter(Boolean).join(" | ");
+
+// ---------- Ablauf ----------
+
 export async function leadSearch(job, progress, signal) {
   const { branche, region, anzahl = 20, hinweise = "", nurOhneWebsite = false } = job.payload ?? {};
   if (!branche || !region) throw new Error("Branche oder Region fehlt im Auftrag.");
   const suche = `${branche} in ${region}`;
   const quelle = `suche ${job.id.slice(0, 8)}: ${suche}`.slice(0, 200);
 
-  // Bereits vorhandene Firmen der Branche mitgeben, damit Claude keine Duplikate sucht.
-  const { data: existing } = await db
-    .from("companies")
-    .select("name, ort, domain")
-    .ilike("branche", `%${String(branche).slice(0, 60)}%`)
-    .limit(300);
-  const known = (existing ?? []).map((c) => `${c.name}${c.ort ? ` (${c.ort})` : ""}${c.domain ? ` ${c.domain}` : ""}`);
+  // Nach einem Neustart (z.B. 03:00) nur noch den Rest suchen.
+  const { count: vorNeustart } = await db.from("companies").select("id", { count: "exact", head: true }).eq("job_id", job.id);
+  const ziel = Math.max(0, anzahl - (vorNeustart ?? 0));
 
-  progress.step(`Suche gestartet: ${anzahl} × ${suche}`);
+  const dir = path.join(config.dataDir, "suche", job.id);
+  mkdirSync(dir, { recursive: true });
+  const bekanntFile = path.join(dir, "bekannt.txt");
 
-  const prompt = [
-    `Du recherchierst Leads für webgmacht.ch, eine Schweizer Agentur, die KMU Websites zum Fixpreis baut.`,
-    `Finde ${anzahl} echte, aktuell tätige Unternehmen der Branche "${branche}" in der Region "${region}" (Schweiz).`,
-    nurOhneWebsite
-      ? `Bevorzuge Unternehmen ohne eigene Website oder mit sichtbar veralteter, nicht mobilfreundlicher Website. Halte den Eindruck der Website in "beschreibung" fest.`
-      : ``,
-    hinweise ? `Zusätzliche Vorgaben: ${hinweise}` : ``,
-    `Vorgehen: Nutze WebSearch (z.B. Branchenverzeichnisse, Kartendienste, Suchresultate) und WebFetch auf die Websites der Firmen, um Kontaktdaten zu prüfen.`,
-    `Regeln:`,
-    `- Nur Angaben, die du tatsächlich gefunden hast. Nichts erfinden; unbekannte Felder leer lassen.`,
-    `- website = die eigene Website der Firma (keine Verzeichnis- oder Social-Media-Seite). Ohne eigene Website: leer.`,
-    `- email und telefon von der Website oder dem Eintrag der Firma. Keine geratenen Adressen.`,
-    `- kanton als Kürzel (z.B. ZH, BE). branche kurz, z.B. "${branche}".`,
-    `- Keine Ketten oder Filialen grosser Konzerne, keine doppelten Einträge.`,
-    known.length ? `- Diese Firmen sind bereits erfasst, liefere sie NICHT nochmals:\n${known.join("\n")}` : ``,
-    `Gib am Ende alle gefundenen Unternehmen strukturiert zurück.`,
-  ]
-    .filter(Boolean)
-    .join("\n");
+  const seen = new Set();
+  const brancheLc = String(branche).toLowerCase();
+  const sameBranch = [];
+  for (const c of await loadExisting()) {
+    for (const k of keysOf(c)) seen.add(k);
+    if (String(c.branche ?? "").toLowerCase().includes(brancheLc)) sameBranch.push(line(c));
+  }
+  writeFileSync(bekanntFile, `# Bereits erfasste Firmen (wird laufend von allen Agents ergänzt)\n${sameBranch.join("\n")}\n`);
 
+  let inserted = 0;
+  let found = 0;
+  let skipped = 0;
   let searches = 0;
   let fetches = 0;
-  const { output, usage } = await runClaude({
-    prompt,
-    schema: LEAD_SCHEMA,
-    allowedTools: ["WebSearch", "WebFetch"],
-    model: config.searchModel || undefined,
-    signal,
-    onTool(name, input) {
-      if (name === "WebSearch") progress.step(`Sucht (${++searches}): ${input.query ?? ""}`);
-      else if (name === "WebFetch") progress.step(`Prüft Website (${++fetches}): ${String(input.url ?? "").replace(/^https?:\/\//, "")}`);
-      else if (name === "StructuredOutput") progress.step("Ergebnisse werden gespeichert");
-    },
-  });
+  let agents = 0;
+  const hinweisListe = [];
+  const usage = { duration_ms: 0, turns: 0, cost_usd_equivalent: 0, models: new Set() };
+  const addUsage = (u) => {
+    usage.duration_ms += u?.duration_ms ?? 0;
+    usage.turns += u?.turns ?? 0;
+    usage.cost_usd_equivalent += u?.cost_usd_equivalent ?? 0;
+    for (const m of u?.models ?? []) usage.models.add(m);
+  };
 
-  const raw = Array.isArray(output?.companies) ? output.companies : [];
-  const leads = raw.map((c) => cleanLeadInput(c ?? {})).filter(Boolean).map((l) => ({ ...l, quelle, job_id: job.id }));
-
-  let inserted = [];
-  if (leads.length) {
-    const { data, error } = await db
-      .from("companies")
-      .upsert(leads, { onConflict: "dedupe_key", ignoreDuplicates: true })
-      .select("id");
+  /** Funde eines Agents prüfen, speichern und sofort allen anderen Agents bekannt machen. */
+  async function save(raw) {
+    const neu = [];
+    for (const r of raw) {
+      const l = cleanLeadInput(r ?? {});
+      if (!l) continue;
+      found++;
+      const keys = keysOf(l);
+      if (keys.some((k) => seen.has(k))) {
+        skipped++;
+        continue;
+      }
+      for (const k of keys) seen.add(k);
+      neu.push({ ...l, quelle, job_id: job.id });
+    }
+    if (!neu.length) return;
+    appendFileSync(bekanntFile, neu.map(line).join("\n") + "\n");
+    const { data, error } = await db.from("companies").upsert(neu, { onConflict: "dedupe_key", ignoreDuplicates: true }).select("id");
     if (error) throw new Error(`Speichern fehlgeschlagen: ${error.message}`);
-    inserted = data ?? [];
-    if (inserted.length) {
+    const ids = data ?? [];
+    inserted += ids.length;
+    skipped += neu.length - ids.length;
+    if (ids.length) {
       await db
         .from("activity_log")
-        .insert(inserted.map((d) => ({ company_id: d.id, job_id: job.id, actor: "lead-agent", action: "found", details: { suche } })));
+        .insert(ids.map((d) => ({ company_id: d.id, job_id: job.id, actor: "lead-agent", action: "found", details: { suche } })));
     }
   }
 
-  const hinweis = String(output?.hinweis ?? "").slice(0, 500);
-  progress.step(`Fertig: ${leads.length} gefunden, ${inserted.length} neu`);
-  return { found: leads.length, inserted: inserted.length, skipped: leads.length - inserted.length, hinweis: hinweis || undefined, searches, fetches, usage };
+  async function plan(n, schonVergeben) {
+    if (n <= 1 && !schonVergeben.length) return [region];
+    progress.step(`Plant ${n} Teilgebiete für ${region}`);
+    try {
+      const { output, usage: u } = await runClaude({
+        prompt: [
+          `Teile die Schweizer Region "${region}" für eine Firmensuche (Branche "${branche}") in genau ${n} Teilgebiete auf.`,
+          `Teilgebiete = konkrete Gemeinden, Stadtkreise, Quartiere oder Gruppen benachbarter Gemeinden, die sich nicht überschneiden`,
+          `und zusammen die ganze Region abdecken. Grössere Orte eher einzeln, kleine Gemeinden zusammenfassen.`,
+          schonVergeben.length ? `Diese Gebiete wurden schon abgesucht, wähle andere oder angrenzende:\n${schonVergeben.join("\n")}` : ``,
+          `Gib nur die Liste der Teilgebiete zurück, jeweils kurz, z.B. "Winterthur Seen und Oberwinterthur".`,
+        ]
+          .filter(Boolean)
+          .join("\n"),
+        schema: PLAN_SCHEMA,
+        model: config.searchModel || undefined,
+        maxTurns: 4,
+        signal,
+      });
+      addUsage(u);
+      const g = (output?.gebiete ?? []).map((s) => String(s).trim().slice(0, 150)).filter(Boolean);
+      if (g.length) return g.slice(0, n);
+    } catch (e) {
+      if (signal?.aborted) throw e;
+      progress.step(`Planung fehlgeschlagen, suche ohne Aufteilung: ${e.message.slice(0, 120)}`);
+    }
+    return Array.from({ length: n }, (_, i) => `${region} (Teil ${i + 1} von ${n}, wähle andere Orte als die übrigen Agents)`);
+  }
+
+  async function agent(nr, total, gebiet, soll) {
+    agents++;
+    const tag = `Agent ${nr}/${total} · ${gebiet.slice(0, 40)}`;
+    progress.step(`${tag}: gestartet (${soll} Leads)`);
+    const prompt = [
+      `Du bist einer von mehreren Recherche-Agents für webgmacht.ch, eine Schweizer Agentur, die KMU Websites zum Fixpreis baut.`,
+      `Gesamtauftrag: Branche "${branche}" in "${region}". DEIN Teilgebiet: "${gebiet}".`,
+      `Finde ${soll} echte, aktuell tätige Unternehmen der Branche "${branche}" mit Sitz in deinem Teilgebiet.`,
+      nurOhneWebsite
+        ? `Bevorzuge Unternehmen ohne eigene Website oder mit sichtbar veralteter, nicht mobilfreundlicher Website. Halte den Eindruck der Website in "beschreibung" fest.`
+        : ``,
+      hinweise ? `Zusätzliche Vorgaben: ${hinweise}` : ``,
+      `Abstimmung mit den anderen Agents: Die Datei ./bekannt.txt enthält alle bereits erfassten Firmen und wird laufend ergänzt.`,
+      `Lies sie mit Read zu Beginn und nochmals direkt vor deiner Antwort, und liefere keine Firma, die dort steht.`,
+      `Vorgehen: Nutze WebSearch (z.B. Branchenverzeichnisse, Kartendienste, Suchresultate) und WebFetch auf die Websites der Firmen, um Kontaktdaten zu prüfen.`,
+      `Regeln:`,
+      `- Nur Angaben, die du tatsächlich gefunden hast. Nichts erfinden; unbekannte Felder leer lassen.`,
+      `- website = die eigene Website der Firma (keine Verzeichnis- oder Social-Media-Seite). Ohne eigene Website: leer.`,
+      `- email und telefon von der Website oder dem Eintrag der Firma. Keine geratenen Adressen.`,
+      `- kanton als Kürzel (z.B. ZH, BE). branche kurz, z.B. "${branche}".`,
+      `- Keine Ketten oder Filialen grosser Konzerne, keine doppelten Einträge.`,
+      `Gib am Ende alle gefundenen Unternehmen strukturiert zurück.`,
+    ]
+      .filter(Boolean)
+      .join("\n");
+    try {
+      const { output, usage: u } = await runClaude({
+        prompt,
+        schema: LEAD_SCHEMA,
+        allowedTools: ["WebSearch", "WebFetch", "Read(./bekannt.txt)"],
+        model: config.searchModel || undefined,
+        cwd: dir,
+        signal,
+        onTool(name, input) {
+          if (name === "WebSearch") progress.step(`${tag}: sucht (${++searches}) ${input.query ?? ""}`);
+          else if (name === "WebFetch") progress.step(`${tag}: prüft (${++fetches}) ${String(input.url ?? "").replace(/^https?:\/\//, "")}`);
+          else if (name === "Read") progress.step(`${tag}: gleicht mit den anderen Agents ab`);
+        },
+      });
+      addUsage(u);
+      const raw = Array.isArray(output?.companies) ? output.companies : [];
+      const vorher = inserted;
+      await save(raw);
+      progress.step(`${tag}: fertig, ${raw.length} gefunden, ${inserted - vorher} neu · gesamt ${inserted}/${ziel}`);
+      if (output?.hinweis) hinweisListe.push(`${gebiet}: ${String(output.hinweis).slice(0, 200)}`);
+    } catch (e) {
+      if (signal?.aborted) throw e;
+      if (/Nutzungslimit/.test(e.message)) throw e;
+      // Ein einzelner Agent darf scheitern, die anderen laufen weiter.
+      progress.step(`${tag}: fehlgeschlagen (${e.message.slice(0, 150)})`);
+      hinweisListe.push(`${gebiet}: fehlgeschlagen`);
+    }
+  }
+
+  try {
+    if (ziel === 0) {
+      progress.step("Bereits vollständig (vor dem Neustart gefunden)");
+    } else {
+      progress.step(`Suche gestartet: ${ziel} × ${suche}`);
+      const vergeben = [];
+      let nr = 0;
+      // Bis zu 3 Runden: gibt ein Gebiet zu wenig her, sucht die nächste Runde in weiteren Gebieten.
+      for (let runde = 1; runde <= 3 && inserted < ziel; runde++) {
+        const rest = ziel - inserted;
+        const gebiete = await plan(Math.ceil(rest / PRO_AGENT), vergeben);
+        vergeben.push(...gebiete);
+        const total = nr + gebiete.length;
+        // Etwas mehr verlangen als nötig, weil einzelne Funde Duplikate sein können.
+        const soll = Math.min(PRO_AGENT + 5, Math.ceil((rest / gebiete.length) * 1.15));
+        const queue = [...gebiete];
+        await Promise.all(
+          Array.from({ length: Math.min(PARALLEL, queue.length) }, async () => {
+            while (queue.length && inserted < ziel) {
+              if (signal?.aborted) throw new Error(String(signal.reason ?? "abgebrochen"));
+              await agent(++nr, total, queue.shift(), soll);
+            }
+          }),
+        );
+        if (inserted < ziel && runde < 3) progress.step(`Runde ${runde} fertig: ${inserted}/${ziel}. Sucht in weiteren Gebieten.`);
+      }
+    }
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+
+  const total = inserted + (vorNeustart ?? 0);
+  progress.step(`Fertig: ${total} neue Leads von ${agents} Agents (${skipped} Duplikate übersprungen)`);
+  return {
+    found,
+    inserted: total,
+    skipped,
+    agents,
+    hinweis: hinweisListe.join(" · ").slice(0, 1000) || undefined,
+    searches,
+    fetches,
+    usage: { ...usage, models: [...usage.models] },
+  };
 }
