@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { ArrowsClockwise, Check, Sparkle } from "@phosphor-icons/react/dist/ssr";
-import { requestReplySuggestion, syncInstantlyNow, updateReply } from "@/app/pipeline-actions";
+import { ArrowsClockwise, Check, Robot, Sparkle } from "@phosphor-icons/react/dist/ssr";
+import { requestReplySuggestion, setAutoReply, syncInstantlyNow, updateReply } from "@/app/pipeline-actions";
 import { getPageClient } from "@/lib/auth";
 import { formatDate } from "@/lib/crm";
 import { REPLY_CATEGORIES } from "@/lib/leads";
@@ -20,8 +20,19 @@ type Reply = {
   category: string;
   suggestion: string | null;
   handled: boolean;
+  auto_status: string | null;
+  auto_text: string | null;
+  auto_reason: string | null;
   company_id: string | null;
   companies: { name: string } | null;
+};
+
+const AUTO_STATUS: Record<string, { label: string; tone: string }> = {
+  wartet: { label: "Agent schreibt...", tone: "bg-sky-50 text-sky-700 ring-sky-200" },
+  gesendet: { label: "Automatisch beantwortet", tone: "bg-emerald-50 text-emerald-700 ring-emerald-200" },
+  uebersprungen: { label: "Agent: keine Antwort nötig", tone: "bg-zinc-100 text-zinc-600 ring-zinc-200" },
+  braucht_mensch: { label: "Agent: bitte Sie übernehmen", tone: "bg-amber-50 text-amber-800 ring-amber-200" },
+  fehler: { label: "Agent: Senden fehlgeschlagen", tone: "bg-red-50 text-red-700 ring-red-200" },
 };
 
 export default async function AntwortenPage({ searchParams }: PageProps<"/antworten">) {
@@ -32,15 +43,18 @@ export default async function AntwortenPage({ searchParams }: PageProps<"/antwor
 
   let q = supabase
     .from("replies")
-    .select("id, received_at, from_email, subject, body_text, category, suggestion, handled, company_id, companies(name)")
+    .select("id, received_at, from_email, subject, body_text, category, suggestion, handled, auto_status, auto_text, auto_reason, company_id, companies(name)")
     .order("received_at", { ascending: false })
     .limit(200);
   if (kategorie) q = q.eq("category", kategorie);
   if (offen) q = q.eq("handled", false);
-  const [{ data }, { data: jobs }] = await Promise.all([
+  const [{ data }, { data: jobs }, { data: setting }] = await Promise.all([
     q,
-    supabase.from("jobs").select("id, type, payload").in("type", ["reply_suggestion", "instantly_sync"]).in("status", ["queued", "running"]),
+    supabase.from("jobs").select("id, type, payload").in("type", ["reply_suggestion", "instantly_sync", "auto_reply"]).in("status", ["queued", "running"]),
+    supabase.from("crm_settings").select("value").eq("key", "auto_reply").maybeSingle(),
   ]);
+  const autoOn = (setting?.value as { enabled?: boolean } | null)?.enabled === true;
+  const autoBusy = (jobs ?? []).some((j) => j.type === "auto_reply");
   const replies = (data ?? []) as unknown as Reply[];
   const pendingSuggestions = new Set((jobs ?? []).filter((j) => j.type === "reply_suggestion").map((j) => (j.payload as { reply_id?: string }).reply_id));
   const syncing = (jobs ?? []).some((j) => j.type === "instantly_sync");
@@ -55,7 +69,7 @@ export default async function AntwortenPage({ searchParams }: PageProps<"/antwor
 
   return (
     <div className="space-y-6">
-      <AutoRefresh active={syncing || pendingSuggestions.size > 0} />
+      <AutoRefresh active={syncing || autoBusy || pendingSuggestions.size > 0} />
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
           <h1 className="text-2xl font-semibold tracking-tight">Antworten</h1>
@@ -67,6 +81,34 @@ export default async function AntwortenPage({ searchParams }: PageProps<"/antwor
           </button>
         </form>
       </div>
+
+      <section className={`${card} flex flex-wrap items-center gap-4 p-5 ${autoOn ? "ring-2 ring-emerald-500/40" : ""}`}>
+        <div className={`grid size-10 place-items-center rounded-xl ${autoOn ? "bg-emerald-50 text-emerald-700" : "bg-bg text-muted"}`}>
+          <Robot size={22} aria-hidden />
+        </div>
+        <div className="min-w-0 flex-1">
+          <p className="font-medium">
+            Antwort-Agent {autoOn ? <span className="text-emerald-700">ist eingeschaltet</span> : <span className="text-muted">ist ausgeschaltet</span>}
+          </p>
+          <p className="text-sm text-muted">
+            Beantwortet neue Mails selbständig über Instantly: Fragen zu Paketen, Preisen und Ablauf, Interesse, &laquo;später&raquo;. Bei Abmeldungen,
+            Absagen und Abwesenheitsnotizen schreibt er nie. Heikles (Beschwerden, Rabatte, Verträge, Unsicherheit) übergibt er Ihnen mit Vorschlag.
+            Höchstens 3 automatische Antworten pro Verlauf.
+          </p>
+        </div>
+        <form action={setAutoReply}>
+          <input type="hidden" name="enabled" value={autoOn ? "false" : "true"} />
+          <button
+            type="submit"
+            role="switch"
+            aria-checked={autoOn}
+            aria-label="Antwort-Agent ein- oder ausschalten"
+            className={`relative inline-flex h-7 w-12 items-center rounded-full transition-colors ${autoOn ? "bg-emerald-600" : "bg-line"}`}
+          >
+            <span className={`inline-block size-5 rounded-full bg-white shadow transition-transform ${autoOn ? "translate-x-6" : "translate-x-1"}`} />
+          </button>
+        </form>
+      </section>
 
       <nav className="flex flex-wrap gap-2 text-sm" aria-label="Filter">
         <Link href={href({ kategorie: null })} className={`rounded-full px-3 py-1 ring-1 ring-inset ${!kategorie ? "bg-ink text-white ring-ink" : "ring-line hover:bg-bg"}`}>
@@ -92,6 +134,7 @@ export default async function AntwortenPage({ searchParams }: PageProps<"/antwor
               <li key={r.id} className={`${card} space-y-3 p-5 ${r.handled ? "opacity-70" : ""}`}>
                 <div className="flex flex-wrap items-center gap-3">
                   {cat && <Badge label={cat.label} tone={cat.tone} />}
+                  {r.auto_status && AUTO_STATUS[r.auto_status] && <Badge label={AUTO_STATUS[r.auto_status].label} tone={AUTO_STATUS[r.auto_status].tone} />}
                   {r.company_id ? (
                     <Link href={`/leads/${r.company_id}`} className="font-medium hover:text-brand">{r.companies?.name ?? r.from_email}</Link>
                   ) : (
@@ -105,6 +148,13 @@ export default async function AntwortenPage({ searchParams }: PageProps<"/antwor
                   <summary className="cursor-pointer text-sm text-muted hover:text-ink">Nachricht anzeigen</summary>
                   <p className="mt-2 max-h-80 overflow-auto rounded-lg bg-bg p-3 text-sm whitespace-pre-wrap">{r.body_text}</p>
                 </details>
+                {r.auto_reason && r.auto_status !== "wartet" && <p className="text-sm text-muted">Agent: {r.auto_reason}</p>}
+                {r.auto_text && (
+                  <div className="space-y-1">
+                    <p className="text-xs font-medium text-emerald-700">Gesendete Antwort des Agents</p>
+                    <p className="max-h-64 overflow-auto rounded-lg bg-emerald-50/60 p-3 text-sm whitespace-pre-wrap">{r.auto_text}</p>
+                  </div>
+                )}
                 {r.suggestion && (
                   <div className="space-y-1">
                     <p className="text-xs font-medium text-muted">Antwortvorschlag (in Instantly Unibox kopieren und senden)</p>

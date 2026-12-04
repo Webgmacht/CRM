@@ -168,6 +168,14 @@ export async function requestReplySuggestion(formData: FormData) {
   revalidatePath("/antworten");
 }
 
+/** Antwort-Agent ein- oder ausschalten. */
+export async function setAutoReply(formData: FormData) {
+  const { supabase } = await requireCrmUser();
+  const enabled = formData.get("enabled") === "true";
+  await supabase.from("crm_settings").upsert({ key: "auto_reply", value: { enabled } });
+  revalidatePath("/antworten");
+}
+
 /** Worker auf dem Mac neu starten (beendet sich, launchd startet ihn sofort neu). */
 export async function restartWorker() {
   const { supabase } = await requireCrmUser();

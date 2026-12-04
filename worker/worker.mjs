@@ -15,7 +15,7 @@ import { closeBrowser } from "./lib/browser.mjs";
 import { leadSearch } from "./jobs/lead-search.mjs";
 import { analyzeWebsite } from "./jobs/analyze.mjs";
 import { generateDraft } from "./jobs/draft.mjs";
-import { replySuggestion, writeOutreach } from "./jobs/outreach.mjs";
+import { replySuggestion, autoReply, writeOutreach } from "./jobs/outreach.mjs";
 import { instantlyCampaign, instantlySync, pushInstantly, syncInstantly } from "./jobs/instantly.mjs";
 
 /** Neustart aus dem CRM: Auftrag abschliessen, dann beenden; launchd startet den Worker neu. */
@@ -33,6 +33,7 @@ const HANDLERS = {
   generate_draft: generateDraft,
   write_outreach: writeOutreach,
   reply_suggestion: replySuggestion,
+  auto_reply: autoReply,
   analyze_website: analyzeWebsite,
   instantly_campaign: instantlyCampaign,
   push_instantly: pushInstantly,
@@ -42,6 +43,8 @@ const HANDLERS = {
 /** Arbeitsplätze: KI-Aufträge (Claude) und Aufträge ohne KI laufen getrennt und teilweise parallel. */
 const SLOTS = [
   { name: "ki", types: ["lead_search", "generate_draft", "write_outreach", "reply_suggestion"], size: Number(process.env.AI_SLOTS || 2) },
+  // Eigener Platz für den Antwort-Agent: Antworten warten nie hinter einer langen Lead-Suche
+  { name: "antworten", types: ["auto_reply"], size: 1 },
   { name: "analyse", types: ["analyze_website"], size: Number(process.env.ANALYSIS_SLOTS || 2) },
   { name: "instantly", types: ["instantly_campaign", "push_instantly", "instantly_sync"], size: 1 },
   { name: "system", types: ["worker_restart"], size: 1 },

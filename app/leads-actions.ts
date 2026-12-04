@@ -106,23 +106,25 @@ export type SearchState = { error?: string; ok?: boolean } | undefined;
 export async function startLeadSearch(_prev: SearchState, formData: FormData): Promise<SearchState> {
   const { supabase } = await requireCrmUser();
   const branche = String(formData.get("branche") ?? "").trim().slice(0, 120);
-  const kanton = String(formData.get("kanton") ?? "");
+  const gewaehlt = formData.getAll("kanton").map(String).filter((k) => kantonName(k));
+  const kantone = gewaehlt.includes("CH") ? ["CH"] : [...new Set(gewaehlt)];
   const ort = String(formData.get("ort") ?? "").trim().slice(0, 120);
   const hinweise = String(formData.get("hinweise") ?? "").trim().slice(0, 1000);
   const unbegrenzt = formData.get("unbegrenzt") === "on";
   const anzahl = unbegrenzt ? null : Math.round(Number(formData.get("anzahl") ?? 20));
   const nurOhneWebsite = formData.get("ohne_website") === "on";
 
-  const kantonLabel = kantonName(kanton);
   if (!branche) return { error: "Bitte eine Branche angeben." };
-  if (!kantonLabel) return { error: "Bitte einen Kanton wählen." };
+  if (!kantone.length) return { error: "Bitte mindestens einen Kanton wählen." };
   if (anzahl !== null && !(anzahl >= 1 && anzahl <= 500)) return { error: "Anzahl muss zwischen 1 und 500 liegen." };
-  const gebiet = kanton === "CH" ? "Schweiz" : `Kanton ${kantonLabel}`;
-  const region = ort ? `${ort} (${gebiet})` : kanton === "CH" ? "ganze Schweiz" : gebiet;
+  const namen = kantone.map((k) => kantonName(k) as string);
+  const liste = namen.length > 1 ? `${namen.slice(0, -1).join(", ")} und ${namen.at(-1)}` : namen[0];
+  const gebiet = kantone[0] === "CH" ? "Schweiz" : `${kantone.length > 1 ? "Kantone" : "Kanton"} ${liste}`;
+  const region = (ort ? `${ort} (${gebiet})` : kantone[0] === "CH" ? "ganze Schweiz" : gebiet).slice(0, 400);
 
   const { error } = await supabase
     .from("jobs")
-    .insert({ type: "lead_search", payload: { branche, region, kanton, ort, anzahl, unbegrenzt, hinweise, nurOhneWebsite } });
+    .insert({ type: "lead_search", payload: { branche, region, kantone, ort, anzahl, unbegrenzt, hinweise, nurOhneWebsite } });
   if (error) {
     console.error("Auftrag anlegen fehlgeschlagen:", error.message);
     return { error: "Auftrag konnte nicht angelegt werden." };

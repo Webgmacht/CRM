@@ -17,7 +17,7 @@ export function LeadSearchForm() {
 
   return (
     <form ref={form} action={action} onReset={() => setUnbegrenzt(false)} className="space-y-4">
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
         <label className="flex flex-col gap-1.5">
           <span className="text-sm font-medium">Branche</span>
           <input
@@ -36,25 +36,29 @@ export function LeadSearchForm() {
           </datalist>
         </label>
         <label className="flex flex-col gap-1.5">
-          <span className="text-sm font-medium">Kanton</span>
-          <select name="kanton" required defaultValue="" className={input}>
-            <option value="" disabled>
-              Kanton wählen
-            </option>
-            {KANTONE.map(([code, name]) => (
-              <option key={code} value={code}>
-                {code === "CH" ? name : `${name} (${code})`}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label className="flex flex-col gap-1.5">
           <span className="text-sm font-medium">
-            Ort oder Region <span className="font-normal text-muted">(optional)</span>
+            Ort oder Region <span className="font-normal text-muted">(optional, sonst ganze Kantone)</span>
           </span>
           <input name="ort" maxLength={120} placeholder="z.B. Winterthur, Seeland" className={input} />
         </label>
       </div>
+      <fieldset className="space-y-2">
+        <legend className="text-sm font-medium">
+          Kantone <span className="font-normal text-muted">(einer oder mehrere)</span>
+        </legend>
+        <div className="flex flex-wrap gap-1.5">
+          {KANTONE.map(([code, name]) => (
+            <label key={code} title={name} className="cursor-pointer">
+              <input type="checkbox" name="kanton" value={code} className="peer sr-only" />
+              <span
+                className={`inline-flex items-center rounded-full px-3 py-1.5 text-sm ring-1 ring-inset ring-line transition select-none hover:bg-bg peer-checked:bg-ink peer-checked:text-white peer-checked:ring-ink peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-brand ${code === "CH" ? "font-medium" : ""}`}
+              >
+                {code === "CH" ? name : code}
+              </span>
+            </label>
+          ))}
+        </div>
+      </fieldset>
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-[10rem_1fr] sm:items-end">
         <label className="flex flex-col gap-1.5">
           <span className="text-sm font-medium">Anzahl Leads</span>

@@ -32,6 +32,22 @@ const toHtml = (text) =>
     .replace(/>/g, "&gt;")
     .replace(/\r?\n/g, "<br/>");
 
+/** Antwort im bestehenden Mail-Verlauf senden (über das Instantly-Konto, das die Mail empfangen hat). */
+export async function sendReply({ eaccount, replyToId, subject, text }) {
+  if (!eaccount || !replyToId) throw new Error("Absenderkonto oder Mail-ID fehlt.");
+  const subj = /^(re|aw|antw):/i.test(subject ?? "") ? subject : `Re: ${subject ?? ""}`.trim();
+  return api("POST", "/emails/reply", { eaccount, reply_to_uuid: replyToId, subject: subj, body: { text, html: toHtml(text) } });
+}
+
+/** Ist der Antwort-Agent eingeschaltet? */
+export async function autoReplyEnabled() {
+  const { data } = await db.from("crm_settings").select("value").eq("key", "auto_reply").maybeSingle();
+  return data?.value?.enabled === true;
+}
+
+// Auf diese Kategorien antwortet der Agent nie (Abwesenheitsnotizen, Abmeldungen, klare Absagen)
+const NO_AUTO = { abwesenheit: "Abwesenheitsnotiz", abmeldung: "Abmeldung: keine weitere Mail", kein_interesse: "Klare Absage: keine weitere Mail" };
+
 /** Auftrag: Kampagne in Instantly anlegen, starten oder pausieren. */
 export async function instantlyCampaign(job, progress) {
   const { campaign_id, action = "create" } = job.payload ?? {};
@@ -214,6 +230,7 @@ export async function syncInstantly(progress) {
     return { items: [] };
   });
   let newReplies = 0;
+  let autoOn = null;
   for (const e of received.items ?? []) {
     const leadEmail = e.lead ?? e.from_address_email;
     const o = leadEmail ? await byEmail(leadEmail) : null;
@@ -233,6 +250,7 @@ export async function syncInstantly(progress) {
           body_text: String(e.body?.text ?? e.content_preview ?? "").slice(0, 20000),
           received_at: e.timestamp_email ?? e.timestamp_created,
           category,
+          eaccount: e.eaccount ?? null,
         },
         { onConflict: "instantly_email_id", ignoreDuplicates: true },
       )
@@ -247,6 +265,17 @@ export async function syncInstantly(progress) {
       if (category === "abmeldung") await db.from("companies").update({ status: "ausgeschlossen" }).eq("id", o.company_id);
     }
     await activity(o.company_id, "reply", { category, subject: e.subject ?? "" });
+
+    // Antwort-Agent (nur wenn im CRM eingeschaltet)
+    if (autoOn === null) autoOn = await autoReplyEnabled();
+    if (autoOn) {
+      if (NO_AUTO[category]) {
+        await db.from("replies").update({ auto_status: "uebersprungen", auto_reason: NO_AUTO[category], auto_at: new Date().toISOString() }).eq("id", ins[0].id);
+      } else {
+        await db.from("replies").update({ auto_status: "wartet" }).eq("id", ins[0].id);
+        await db.from("jobs").insert({ type: "auto_reply", company_id: o.company_id, payload: { reply_id: ins[0].id } });
+      }
+    }
   }
   progress?.step(`Abgleich: ${sentCount} gesendet, ${newReplies} neue Antworten`);
   return { campaigns: camps.length, sent: sentCount, replies: newReplies };

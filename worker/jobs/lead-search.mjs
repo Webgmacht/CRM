@@ -206,6 +206,9 @@ export async function leadSearch(job, progress, signal) {
             unbegrenzt
               ? `Die Suche soll die Region vollständig abdecken. Teilgebiete möglichst fein: einzelne Gemeinden, bei Städten einzelne Stadtkreise oder Quartiere.`
               : `Teilgebiete = konkrete Gemeinden, Stadtkreise, Quartiere oder Gruppen benachbarter Gemeinden, die sich nicht überschneiden und zusammen die ganze Region abdecken. Grössere Orte eher einzeln, kleine Gemeinden zusammenfassen.`,
+            (payload.kantone?.length ?? 0) > 1
+              ? `Die Region umfasst mehrere Kantone: verteile die Teilgebiete über alle Kantone und nenne bei jedem Teilgebiet den Kanton (z.B. "Baden (AG)").`
+              : ``,
             vergeben.length ? `Diese Gebiete wurden schon abgesucht, wähle ausschliesslich andere:\n${vergeben.join("\n")}` : ``,
             unbegrenzt ? `Wenn kein sinnvolles Gebiet in der Region mehr übrig ist, gib eine leere Liste zurück.` : ``,
             `Gib nur die Liste der Teilgebiete zurück, jeweils kurz, z.B. "Winterthur Seen und Oberwinterthur".`,
