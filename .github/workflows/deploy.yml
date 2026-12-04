@@ -1,0 +1,37 @@
+name: Deploy CRM
+
+# Netlify kann private Repos einer GitHub-Organisation im Gratis-Plan nicht selbst bauen.
+# Deshalb baut GitHub und lädt per Netlify-CLI hoch. Umgebungsvariablen (Supabase) kommen aus dem Netlify-Projekt.
+on:
+  push:
+    branches: [main]
+    paths-ignore:
+      - "worker/**"
+      - "supabase/**"
+      - "**/*.md"
+  workflow_dispatch:
+
+concurrency:
+  group: deploy-crm
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run lint
+      - name: Build und Deploy auf Netlify
+        run: npx --yes netlify-cli@27 deploy --build --prod --site "$NETLIFY_SITE_ID" --message "GitHub ${GITHUB_SHA::7}"
+        env:
+          NETLIFY_AUTH_TOKEN: ${{ secrets.NETLIFY_AUTH_TOKEN }}
+          NETLIFY_SITE_ID: ${{ secrets.NETLIFY_SITE_ID }}
