@@ -89,4 +89,4 @@ create policy "CRM-Benutzer löschen Anfragen"
 
 -- Benutzer freischalten (nachdem er unter Authentication > Users angelegt wurde):
 -- insert into public.crm_users (user_id)
--- select id from auth.users where email = 'test.panat@gmail.com';
+-- select id from auth.users where email = 'info@webgmacht.ch';

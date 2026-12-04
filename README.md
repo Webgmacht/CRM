@@ -71,7 +71,7 @@ Previews: Netlify-Projekt `webgmacht-previews` (öffentlich, `noindex`), wird vo
 
    ```sql
    insert into public.crm_users (user_id)
-   select id from auth.users where email = 'test.panat@gmail.com';
+   select id from auth.users where email = 'info@webgmacht.ch';
    ```
 
 5. `.env.local` ausfüllen (Vorlage: `.env.example`) und starten:
