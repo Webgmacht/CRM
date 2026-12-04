@@ -1,11 +1,13 @@
 "use client";
 
 import { useActionState } from "react";
-import { saveNotes } from "@/app/actions";
+import { saveNotes, type FormState } from "@/app/actions";
 import { buttonPrimary, input } from "./ui";
 
-export function NotesForm({ id, notes }: { id: string; notes: string | null }) {
-  const [state, action, pending] = useActionState(saveNotes, undefined);
+type NotesAction = (prev: FormState, formData: FormData) => Promise<FormState>;
+
+export function NotesForm({ id, notes, save = saveNotes }: { id: string; notes: string | null; save?: NotesAction }) {
+  const [state, action, pending] = useActionState(save, undefined);
 
   return (
     <form action={action} className="space-y-3">

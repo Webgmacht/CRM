@@ -6,7 +6,8 @@
     "dev": "NODE_USE_ENV_PROXY=1 NODE_OPTIONS=--use-system-ca next dev -p 3001",
     "build": "next build",
     "start": "next start",
-    "lint": "eslint"
+    "lint": "eslint",
+    "worker": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON worker/worker.mjs"
   },
   "dependencies": {
     "@phosphor-icons/react": "^2.1.10",

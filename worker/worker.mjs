@@ -1,0 +1,151 @@
+#!/usr/bin/env node
+/**
+ * Webgmacht Worker: holt Aufträge aus der Supabase-Tabelle `jobs` und arbeitet sie ab.
+ *
+ * - KI-Aufträge (Lead-Suche, Entwürfe, Mailtexte, Antwortvorschläge) laufen über Claude Code mit dem
+ *   Webgmacht-Profil (Abo-Login). Sie entstehen nur durch eine Aktion im CRM, nie nach Zeitplan.
+ * - Übrige Aufträge (Website-Analyse, Instantly) laufen ohne KI.
+ * - Ohne KI gleicht der Worker alle 5 Minuten Instantly ab (gesendete Mails, Antworten).
+ *
+ * Start: npm start (im Ordner worker)  ·  Konfiguration: ~/.config/webgmacht/worker.env
+ */
+import { config, db, log } from "./lib/env.mjs";
+import { progressWriter } from "./lib/progress.mjs";
+import { closeBrowser } from "./lib/browser.mjs";
+import { leadSearch } from "./jobs/lead-search.mjs";
+import { analyzeWebsite } from "./jobs/analyze.mjs";
+import { generateDraft } from "./jobs/draft.mjs";
+import { replySuggestion, writeOutreach } from "./jobs/outreach.mjs";
+import { instantlyCampaign, instantlySync, pushInstantly, syncInstantly } from "./jobs/instantly.mjs";
+
+const HANDLERS = {
+  lead_search: leadSearch,
+  generate_draft: generateDraft,
+  write_outreach: writeOutreach,
+  reply_suggestion: replySuggestion,
+  analyze_website: analyzeWebsite,
+  instantly_campaign: instantlyCampaign,
+  push_instantly: pushInstantly,
+  instantly_sync: instantlySync,
+};
+
+/** Arbeitsplätze: KI-Aufträge (Claude) und Aufträge ohne KI laufen getrennt und teilweise parallel. */
+const SLOTS = [
+  { name: "ki", types: ["lead_search", "generate_draft", "write_outreach", "reply_suggestion"], size: Number(process.env.AI_SLOTS || 2) },
+  { name: "analyse", types: ["analyze_website"], size: Number(process.env.ANALYSIS_SLOTS || 2) },
+  { name: "instantly", types: ["instantly_campaign", "push_instantly", "instantly_sync"], size: 1 },
+];
+
+const POLL_MS = 4_000;
+const HEARTBEAT_MS = 30_000;
+const SYNC_MS = 5 * 60_000;
+const JOB_TIMEOUT_MS = 30 * 60_000;
+
+const running = new Map(); // jobId → slot name
+let stopping = false;
+
+async function heartbeat() {
+  const { error } = await db.rpc("worker_heartbeat", {
+    p_id: config.workerId,
+    p_info: { pid: process.pid, laufend: [...running.keys()], slots: Object.fromEntries(SLOTS.map((s) => [s.name, s.size])) },
+  });
+  if (error) log("Heartbeat fehlgeschlagen:", error.message);
+}
+
+/** Endzeit setzt die Datenbank (Trigger), damit eine falsch gehende Mac-Uhr nichts verfälscht. */
+async function finish(jobId, fields) {
+  await db.from("jobs").update(fields).eq("id", jobId);
+}
+
+async function runJob(job) {
+  log(`Auftrag ${job.id} (${job.type}) gestartet`);
+  const progress = progressWriter(job.id);
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort("Zeitlimit von 30 Minuten überschritten"), JOB_TIMEOUT_MS);
+  const cancelPoll = setInterval(async () => {
+    const { data } = await db.from("jobs").select("cancel_requested").eq("id", job.id).maybeSingle();
+    if (data?.cancel_requested) controller.abort("canceled");
+  }, 4000);
+
+  try {
+    const handler = HANDLERS[job.type];
+    if (!handler) throw new Error(`Unbekannter Auftragstyp: ${job.type}`);
+    const result = await Promise.race([
+      handler(job, progress, controller.signal),
+      new Promise((_, rej) => controller.signal.addEventListener("abort", () => rej(new Error(String(controller.signal.reason))), { once: true })),
+    ]);
+    await progress.done();
+    await finish(job.id, { status: "done", result, progress: "Fertig" });
+    log(`Auftrag ${job.id} fertig`);
+  } catch (err) {
+    await progress.done();
+    if (controller.signal.reason === "canceled") {
+      await finish(job.id, { status: "canceled", progress: "Abgebrochen" });
+      log(`Auftrag ${job.id} abgebrochen`);
+    } else {
+      const message = String(err?.message ?? err).slice(0, 2000);
+      await finish(job.id, { status: "failed", error: message, progress: "Fehler" });
+      log(`Auftrag ${job.id} fehlgeschlagen:`, message);
+    }
+  } finally {
+    clearTimeout(timeout);
+    clearInterval(cancelPoll);
+    running.delete(job.id);
+  }
+}
+
+async function recoverStale() {
+  const { data } = await db
+    .from("jobs")
+    .update({ status: "failed", error: "Worker wurde neu gestartet, Auftrag unterbrochen." })
+    .eq("status", "running")
+    .eq("worker", config.workerId)
+    .select("id");
+  if (data?.length) log(`${data.length} unterbrochene Aufträge als fehlgeschlagen markiert`);
+}
+
+async function fillSlots() {
+  for (const slot of SLOTS) {
+    const busy = [...running.values()].filter((s) => s === slot.name).length;
+    for (let i = busy; i < slot.size && !stopping; i++) {
+      const { data, error } = await db.rpc("claim_job", { p_worker: config.workerId, p_types: slot.types });
+      if (error) {
+        log("Auftrag abholen fehlgeschlagen:", error.message);
+        break;
+      }
+      const job = data?.[0];
+      if (!job) break;
+      running.set(job.id, slot.name);
+      runJob(job);
+    }
+  }
+}
+
+async function loop() {
+  while (!stopping) {
+    await fillSlots().catch((e) => log("Fehler in der Schleife:", e?.message ?? e));
+    await new Promise((r) => setTimeout(r, POLL_MS));
+  }
+}
+
+for (const sig of ["SIGINT", "SIGTERM"]) {
+  process.on(sig, async () => {
+    if (stopping) process.exit(1);
+    stopping = true;
+    log(`Beende Worker${running.size ? `, warte auf ${running.size} laufende Aufträge` : ""}...`);
+    const wait = setInterval(async () => {
+      if (running.size === 0) {
+        clearInterval(wait);
+        await closeBrowser();
+        process.exit(0);
+      }
+    }, 500);
+  });
+}
+
+log(`Webgmacht Worker ${config.workerId} gestartet (Claude-Profil: ${config.claudeConfigDir.replace(process.env.HOME, "~")})`);
+await recoverStale();
+await heartbeat();
+setInterval(heartbeat, HEARTBEAT_MS);
+setInterval(() => syncInstantly().catch((e) => log("Instantly-Abgleich fehlgeschlagen:", e.message)), SYNC_MS);
+await loop();

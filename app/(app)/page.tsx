@@ -25,6 +25,26 @@ export default async function OverviewPage() {
   }
 
   const rows = (data ?? []) as Row[];
+
+  // Akquise-Trichter (Leads → Analyse → Entwurf → Outreach → Antworten)
+  const count = async (build: (q: ReturnType<typeof base>) => ReturnType<typeof base>) => (await build(base())).count ?? 0;
+  const base = () => supabase.from("companies").select("id", { count: "exact", head: true });
+  const [leads, analysiert, entwuerfe, outreach, interessiert, antworten] = await Promise.all([
+    count((q) => q),
+    count((q) => q.not("analyzed_at", "is", null)),
+    count((q) => q.not("preview_url", "is", null)),
+    count((q) => q.in("outreach_status", ["uebertragen", "gesendet", "geantwortet", "interessiert", "abgemeldet"])),
+    count((q) => q.eq("status", "interessiert")),
+    supabase.from("replies").select("id", { count: "exact", head: true }).eq("handled", false).then((r) => r.count ?? 0),
+  ]);
+  const funnel = [
+    { label: "Leads", value: leads, href: "/leads" },
+    { label: "Analysiert", value: analysiert, href: "/leads?potenzial=hoch" },
+    { label: "Mit Entwurf", value: entwuerfe, href: "/leads?entwurf=ja" },
+    { label: "In Kampagnen", value: outreach, href: "/kampagnen" },
+    { label: "Offene Antworten", value: antworten, href: "/antworten" },
+    { label: "Interessiert", value: interessiert, href: "/leads?status=interessiert" },
+  ];
   const monthStart = new Date();
   monthStart.setDate(1);
   monthStart.setHours(0, 0, 0, 0);
@@ -52,9 +72,22 @@ export default async function OverviewPage() {
     <div className="space-y-8">
       <div>
         <h1 className="text-2xl font-semibold tracking-tight">Übersicht</h1>
-        <p className="mt-1 text-sm text-muted">Alle Anfragen aus dem Kontaktformular auf webgmacht.ch.</p>
+        <p className="mt-1 text-sm text-muted">Akquise-Pipeline und Anfragen aus dem Kontaktformular auf webgmacht.ch.</p>
       </div>
 
+      <section aria-labelledby="akquise">
+        <h2 id="akquise" className="mb-3 text-sm font-semibold text-ink">Akquise</h2>
+        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
+          {funnel.map((f) => (
+            <Link key={f.label} href={f.href} className={`${card} p-4 transition hover:border-brand/40`}>
+              <p className="text-xs text-muted">{f.label}</p>
+              <p className="mt-1 text-2xl font-semibold tracking-tight tabular-nums">{f.value}</p>
+            </Link>
+          ))}
+        </div>
+      </section>
+
+      <h2 className="-mb-5 text-sm font-semibold text-ink">Anfragen über die Website</h2>
       <section aria-label="Kennzahlen" className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         {stats.map((s) => (
           <Link key={s.label} href={s.href} className={`${card} p-5 transition hover:border-brand/40`}>

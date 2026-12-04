@@ -6,12 +6,16 @@ import { usePathname } from "next/navigation";
 const links = [
   { href: "/", label: "Übersicht" },
   { href: "/anfragen", label: "Anfragen" },
+  { href: "/leads", label: "Leads" },
+  { href: "/kampagnen", label: "Kampagnen" },
+  { href: "/antworten", label: "Antworten" },
+  { href: "/agents", label: "Agents" },
 ];
 
 export function NavLinks() {
   const pathname = usePathname();
   return (
-    <nav aria-label="Hauptnavigation" className="flex items-center gap-1">
+    <nav aria-label="Hauptnavigation" className="flex items-center gap-1 overflow-x-auto">
       {links.map((l) => {
         const active = l.href === "/" ? pathname === "/" : pathname.startsWith(l.href);
         return (

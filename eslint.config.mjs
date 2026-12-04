@@ -12,6 +12,8 @@ const eslintConfig = defineConfig([
     "out/**",
     "build/**",
     "next-env.d.ts",
+    // Worker läuft separat auf dem Mac (eigenes Paket, nicht Teil des Netlify-Builds)
+    "worker/**",
   ]),
 ]);
 

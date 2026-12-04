@@ -1,0 +1,14 @@
+{
+  "name": "webgmacht-worker",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON worker.mjs",
+    "rerender": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/rerender.mjs"
+  },
+  "dependencies": {
+    "@supabase/supabase-js": "^2.120.0",
+    "lighthouse": "^13.7.0",
+    "playwright": "^1.65.2"
+  }
+}

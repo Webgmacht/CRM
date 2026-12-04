@@ -1,0 +1,55 @@
+import { spawn } from "node:child_process";
+import { existsSync, mkdirSync, writeFileSync } from "node:fs";
+import path from "node:path";
+import { config } from "./env.mjs";
+
+/** Grundgerüst der Preview-Site: Startseite ohne Inhalt, keine Indexierung durch Suchmaschinen. */
+export function ensurePreviewRoot() {
+  const dir = config.previewsDir;
+  mkdirSync(dir, { recursive: true });
+  const files = {
+    "index.html": `<!doctype html><html lang="de-CH"><head><meta charset="utf-8"><meta name="robots" content="noindex"><meta name="viewport" content="width=device-width,initial-scale=1"><title>webgmacht.ch Entwürfe</title><style>body{font-family:system-ui,sans-serif;display:grid;place-items:center;min-height:100vh;margin:0;color:#0a1530;background:#f5f7fb}a{color:#1e63ff}</style></head><body><p>Entwürfe von <a href="https://webgmacht.ch">webgmacht.ch</a></p></body></html>`,
+    "robots.txt": "User-agent: *\nDisallow: /\n",
+    _headers: "/*\n  X-Robots-Tag: noindex, nofollow\n  X-Content-Type-Options: nosniff\n  Referrer-Policy: strict-origin-when-cross-origin\n",
+  };
+  for (const [name, content] of Object.entries(files)) {
+    const f = path.join(dir, name);
+    if (!existsSync(f) || name === "_headers") writeFileSync(f, content);
+  }
+  return dir;
+}
+
+let chain = Promise.resolve();
+
+/** Veröffentlicht den gesamten Preview-Ordner (Netlify lädt nur geänderte Dateien hoch). Läuft nacheinander. */
+export function deployPreviews(message) {
+  const run = () =>
+    new Promise((resolve, reject) => {
+      if (!config.previewSiteId || !config.netlifyToken) return reject(new Error("Preview-Site oder Netlify-Token fehlt."));
+      const dir = ensurePreviewRoot();
+      const child = spawn(
+        "netlify",
+        ["deploy", "--prod", "--no-build", "--json", "--dir", dir, "--site", config.previewSiteId, "--message", String(message).slice(0, 100)],
+        { env: { ...process.env, NETLIFY_AUTH_TOKEN: config.netlifyToken }, stdio: ["ignore", "pipe", "pipe"] },
+      );
+      let out = "";
+      let err = "";
+      child.stdout.on("data", (d) => (out += d));
+      child.stderr.on("data", (d) => (err = (err + d).slice(-3000)));
+      const timer = setTimeout(() => child.kill("SIGTERM"), 180_000);
+      child.on("close", (code) => {
+        clearTimeout(timer);
+        if (code !== 0) return reject(new Error(`Netlify-Deploy fehlgeschlagen: ${err.trim().slice(-400)}`));
+        try {
+          resolve(JSON.parse(out.slice(out.indexOf("{"))));
+        } catch {
+          resolve({});
+        }
+      });
+    });
+  const p = chain.then(run, run);
+  chain = p.catch(() => {});
+  return p;
+}
+
+export const previewUrl = (slug) => `${config.previewBaseUrl}/${slug}/`;

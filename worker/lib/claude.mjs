@@ -1,0 +1,69 @@
+import { spawn } from "node:child_process";
+import { mkdirSync } from "node:fs";
+import readline from "node:readline";
+import { config } from "./env.mjs";
+
+/**
+ * Startet Claude Code (Webgmacht-Profil, Abo-Login) im Druckmodus und liefert das strukturierte Ergebnis.
+ * Claude darf nur die übergebenen Werkzeuge nutzen (keine Dateien, keine Shell).
+ */
+export function runClaude({ prompt, schema, allowedTools = [], model, maxTurns = 120, onTool, signal, cwd }) {
+  return new Promise((resolve, reject) => {
+    mkdirSync(config.dataDir, { recursive: true });
+    const childEnv = { ...process.env, CLAUDE_CONFIG_DIR: config.claudeConfigDir };
+    for (const k of ["ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_BASE_URL", "CLAUDE_CODE_OAUTH_TOKEN", "SUPABASE_SECRET_KEY"]) {
+      delete childEnv[k];
+    }
+
+    const args = [
+      "-p", prompt,
+      "--output-format", "stream-json", "--verbose",
+      "--json-schema", JSON.stringify(schema),
+      "--disallowedTools", "Bash", "Edit", "Write", "NotebookEdit", "Task",
+      "--strict-mcp-config",
+      "--no-session-persistence",
+      "--max-turns", String(maxTurns),
+    ];
+    if (allowedTools.length) args.push("--allowedTools", ...allowedTools);
+    if (model) args.push("--model", model);
+
+    const child = spawn(config.claudeBin, args, { cwd: cwd ?? config.dataDir, env: childEnv, stdio: ["ignore", "pipe", "pipe"] });
+    let result = null;
+    let stderr = "";
+    child.stderr.on("data", (d) => (stderr = (stderr + d).slice(-4000)));
+    readline.createInterface({ input: child.stdout }).on("line", (line) => {
+      let e;
+      try {
+        e = JSON.parse(line);
+      } catch {
+        return;
+      }
+      if (e.type === "assistant") {
+        for (const b of e.message?.content ?? []) if (b.type === "tool_use") onTool?.(b.name, b.input ?? {});
+      } else if (e.type === "result") {
+        result = e;
+      }
+    });
+    const abort = () => child.kill("SIGTERM");
+    signal?.addEventListener("abort", abort, { once: true });
+    child.on("error", reject);
+    child.on("close", (code) => {
+      signal?.removeEventListener("abort", abort);
+      if (signal?.aborted) return reject(new Error(String(signal.reason ?? "abgebrochen")));
+      if (!result) return reject(new Error(`Claude Code beendet (Code ${code}) ohne Ergebnis. ${stderr.trim().slice(-500)}`));
+      if (result.is_error || !result.structured_output) {
+        const msg = String(result.result ?? result.subtype ?? "unbekannter Fehler");
+        return reject(new Error(/limit/i.test(msg) ? `Nutzungslimit des Claude-Abos erreicht: ${msg}` : `Claude Code: ${msg}`));
+      }
+      resolve({
+        output: result.structured_output,
+        usage: {
+          duration_ms: result.duration_ms,
+          turns: result.num_turns,
+          cost_usd_equivalent: result.total_cost_usd,
+          models: Object.keys(result.modelUsage ?? {}),
+        },
+      });
+    });
+  });
+}
