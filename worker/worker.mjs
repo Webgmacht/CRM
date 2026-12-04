@@ -105,14 +105,24 @@ async function runJob(job) {
   }
 }
 
+/**
+ * Aufträge, die beim letzten Beenden dieses Workers liefen (z.B. nächtlicher Neustart um 03:00),
+ * wieder einplanen. Nach 3 Versuchen gelten sie als fehlgeschlagen.
+ */
 async function recoverStale() {
-  const { data } = await db
-    .from("jobs")
-    .update({ status: "failed", error: "Worker wurde neu gestartet, Auftrag unterbrochen." })
-    .eq("status", "running")
-    .eq("worker", config.workerId)
-    .select("id");
-  if (data?.length) log(`${data.length} unterbrochene Aufträge als fehlgeschlagen markiert`);
+  const { data } = await db.from("jobs").select("id, attempts").eq("status", "running").eq("worker", config.workerId);
+  let requeued = 0;
+  let failed = 0;
+  for (const j of data ?? []) {
+    if ((j.attempts ?? 0) < 3) {
+      await db.from("jobs").update({ status: "queued", worker: null, started_at: null, progress: "Nach Neustart erneut eingeplant" }).eq("id", j.id);
+      requeued++;
+    } else {
+      await db.from("jobs").update({ status: "failed", error: "Mehrfach unterbrochen (Neustart), abgebrochen." }).eq("id", j.id);
+      failed++;
+    }
+  }
+  if (requeued || failed) log(`Nach Neustart: ${requeued} Aufträge erneut eingeplant, ${failed} abgebrochen`);
 }
 
 async function fillSlots() {
