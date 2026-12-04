@@ -98,15 +98,25 @@ const line = (c) => [c.name, c.ort, c.domain ?? normDomain(c.website), c.email, 
 
 // ---------- Ablauf ----------
 
+const sleep = (ms, signal) =>
+  new Promise((resolve, reject) => {
+    const t = setTimeout(resolve, ms);
+    signal?.addEventListener("abort", () => (clearTimeout(t), reject(new Error(String(signal.reason ?? "abgebrochen")))), { once: true });
+  });
+
+const LIMIT_PAUSE_MS = 15 * 60_000;
+
 export async function leadSearch(job, progress, signal) {
-  const { branche, region, anzahl = 20, hinweise = "", nurOhneWebsite = false } = job.payload ?? {};
+  const payload = job.payload ?? {};
+  const { branche, region, anzahl = 20, hinweise = "", nurOhneWebsite = false, unbegrenzt = false } = payload;
   if (!branche || !region) throw new Error("Branche oder Region fehlt im Auftrag.");
   const suche = `${branche} in ${region}`;
   const quelle = `suche ${job.id.slice(0, 8)}: ${suche}`.slice(0, 200);
 
-  // Nach einem Neustart (z.B. 03:00) nur noch den Rest suchen.
+  // Nach einem Neustart (z.B. 03:00) nur noch den Rest suchen und bereits abgesuchte Gebiete überspringen.
   const { count: vorNeustart } = await db.from("companies").select("id", { count: "exact", head: true }).eq("job_id", job.id);
-  const ziel = Math.max(0, anzahl - (vorNeustart ?? 0));
+  const ziel = unbegrenzt ? Infinity : Math.max(0, anzahl - (vorNeustart ?? 0));
+  const vergeben = Array.isArray(payload.vergeben) ? [...payload.vergeben] : [];
 
   const dir = path.join(config.dataDir, "suche", job.id);
   mkdirSync(dir, { recursive: true });
@@ -135,6 +145,23 @@ export async function leadSearch(job, progress, signal) {
     usage.cost_usd_equivalent += u?.cost_usd_equivalent ?? 0;
     for (const m of u?.models ?? []) usage.models.add(m);
   };
+  const gesamt = () => inserted + (vorNeustart ?? 0);
+
+  /**
+   * Claude-Aufruf mit Abo-Limit-Behandlung: Bei unbegrenzten Suchen wird bei erreichtem Limit gewartet
+   * und danach weitergemacht (das Limit setzt sich nach einigen Stunden zurück), sonst abgebrochen.
+   */
+  async function claude(opts, tag) {
+    for (;;) {
+      try {
+        return await runClaude({ ...opts, signal });
+      } catch (e) {
+        if (!unbegrenzt || !/Nutzungslimit/.test(e.message) || signal?.aborted) throw e;
+        progress.step(`${tag}: Abo-Limit erreicht, wartet 15 Minuten und macht dann weiter (bisher ${gesamt()} Leads)`);
+        await sleep(LIMIT_PAUSE_MS, signal);
+      }
+    }
+  }
 
   /** Funde eines Agents prüfen, speichern und sofort allen anderen Agents bekannt machen. */
   async function save(raw) {
@@ -168,43 +195,50 @@ export async function leadSearch(job, progress, signal) {
     }
   }
 
-  async function plan(n, schonVergeben) {
-    if (n <= 1 && !schonVergeben.length) return [region];
-    progress.step(`Plant ${n} Teilgebiete für ${region}`);
+  async function plan(n) {
+    if (!unbegrenzt && n <= 1 && !vergeben.length) return [region];
+    progress.step(`Plant ${n} ${vergeben.length ? "weitere " : ""}Teilgebiete für ${region}`);
     try {
-      const { output, usage: u } = await runClaude({
-        prompt: [
-          `Teile die Schweizer Region "${region}" für eine Firmensuche (Branche "${branche}") in genau ${n} Teilgebiete auf.`,
-          `Teilgebiete = konkrete Gemeinden, Stadtkreise, Quartiere oder Gruppen benachbarter Gemeinden, die sich nicht überschneiden`,
-          `und zusammen die ganze Region abdecken. Grössere Orte eher einzeln, kleine Gemeinden zusammenfassen.`,
-          schonVergeben.length ? `Diese Gebiete wurden schon abgesucht, wähle andere oder angrenzende:\n${schonVergeben.join("\n")}` : ``,
-          `Gib nur die Liste der Teilgebiete zurück, jeweils kurz, z.B. "Winterthur Seen und Oberwinterthur".`,
-        ]
-          .filter(Boolean)
-          .join("\n"),
-        schema: PLAN_SCHEMA,
-        model: config.searchModel || undefined,
-        maxTurns: 4,
-        signal,
-      });
+      const { output, usage: u } = await claude(
+        {
+          prompt: [
+            `Teile die Schweizer Region "${region}" für eine Firmensuche (Branche "${branche}") in ${n} Teilgebiete auf.`,
+            unbegrenzt
+              ? `Die Suche soll die Region vollständig abdecken. Teilgebiete möglichst fein: einzelne Gemeinden, bei Städten einzelne Stadtkreise oder Quartiere.`
+              : `Teilgebiete = konkrete Gemeinden, Stadtkreise, Quartiere oder Gruppen benachbarter Gemeinden, die sich nicht überschneiden und zusammen die ganze Region abdecken. Grössere Orte eher einzeln, kleine Gemeinden zusammenfassen.`,
+            vergeben.length ? `Diese Gebiete wurden schon abgesucht, wähle ausschliesslich andere:\n${vergeben.join("\n")}` : ``,
+            unbegrenzt ? `Wenn kein sinnvolles Gebiet in der Region mehr übrig ist, gib eine leere Liste zurück.` : ``,
+            `Gib nur die Liste der Teilgebiete zurück, jeweils kurz, z.B. "Winterthur Seen und Oberwinterthur".`,
+          ]
+            .filter(Boolean)
+            .join("\n"),
+          schema: PLAN_SCHEMA,
+          model: config.searchModel || undefined,
+          maxTurns: 4,
+        },
+        "Planer",
+      );
       addUsage(u);
-      const g = (output?.gebiete ?? []).map((s) => String(s).trim().slice(0, 150)).filter(Boolean);
-      if (g.length) return g.slice(0, n);
+      const g = (output?.gebiete ?? []).map((s) => String(s).trim().slice(0, 150)).filter((s) => s && !vergeben.includes(s));
+      if (g.length || unbegrenzt) return g.slice(0, n);
     } catch (e) {
-      if (signal?.aborted) throw e;
-      progress.step(`Planung fehlgeschlagen, suche ohne Aufteilung: ${e.message.slice(0, 120)}`);
+      if (signal?.aborted || /Nutzungslimit/.test(e.message)) throw e;
+      progress.step(`Planung fehlgeschlagen: ${e.message.slice(0, 120)}`);
+      if (unbegrenzt) return [];
     }
     return Array.from({ length: n }, (_, i) => `${region} (Teil ${i + 1} von ${n}, wähle andere Orte als die übrigen Agents)`);
   }
 
-  async function agent(nr, total, gebiet, soll) {
+  async function agent(nr, gebiet, soll) {
     agents++;
-    const tag = `Agent ${nr}/${total} · ${gebiet.slice(0, 40)}`;
+    const tag = `Agent ${nr} · ${gebiet.slice(0, 40)}`;
     progress.step(`${tag}: gestartet (${soll} Leads)`);
     const prompt = [
       `Du bist einer von mehreren Recherche-Agents für webgmacht.ch, eine Schweizer Agentur, die KMU Websites zum Fixpreis baut.`,
       `Gesamtauftrag: Branche "${branche}" in "${region}". DEIN Teilgebiet: "${gebiet}".`,
-      `Finde ${soll} echte, aktuell tätige Unternehmen der Branche "${branche}" mit Sitz in deinem Teilgebiet.`,
+      unbegrenzt
+        ? `Finde möglichst alle (bis ${soll}) echten, aktuell tätigen Unternehmen der Branche "${branche}" mit Sitz in deinem Teilgebiet.`
+        : `Finde ${soll} echte, aktuell tätige Unternehmen der Branche "${branche}" mit Sitz in deinem Teilgebiet.`,
       nurOhneWebsite
         ? `Bevorzuge Unternehmen ohne eigene Website oder mit sichtbar veralteter, nicht mobilfreundlicher Website. Halte den Eindruck der Website in "beschreibung" fest.`
         : ``,
@@ -223,72 +257,92 @@ export async function leadSearch(job, progress, signal) {
       .filter(Boolean)
       .join("\n");
     try {
-      const { output, usage: u } = await runClaude({
-        prompt,
-        schema: LEAD_SCHEMA,
-        allowedTools: ["WebSearch", "WebFetch", "Read(./bekannt.txt)"],
-        model: config.searchModel || undefined,
-        cwd: dir,
-        signal,
-        onTool(name, input) {
-          if (name === "WebSearch") progress.step(`${tag}: sucht (${++searches}) ${input.query ?? ""}`);
-          else if (name === "WebFetch") progress.step(`${tag}: prüft (${++fetches}) ${String(input.url ?? "").replace(/^https?:\/\//, "")}`);
-          else if (name === "Read") progress.step(`${tag}: gleicht mit den anderen Agents ab`);
+      const { output, usage: u } = await claude(
+        {
+          prompt,
+          schema: LEAD_SCHEMA,
+          allowedTools: ["WebSearch", "WebFetch", "Read(./bekannt.txt)"],
+          model: config.searchModel || undefined,
+          cwd: dir,
+          onTool(name, input) {
+            if (name === "WebSearch") progress.step(`${tag}: sucht (${++searches}) ${input.query ?? ""}`);
+            else if (name === "WebFetch") progress.step(`${tag}: prüft (${++fetches}) ${String(input.url ?? "").replace(/^https?:\/\//, "")}`);
+            else if (name === "Read") progress.step(`${tag}: gleicht mit den anderen Agents ab`);
+          },
         },
-      });
+        tag,
+      );
       addUsage(u);
       const raw = Array.isArray(output?.companies) ? output.companies : [];
       const vorher = inserted;
       await save(raw);
-      progress.step(`${tag}: fertig, ${raw.length} gefunden, ${inserted - vorher} neu · gesamt ${inserted}/${ziel}`);
-      if (output?.hinweis) hinweisListe.push(`${gebiet}: ${String(output.hinweis).slice(0, 200)}`);
+      progress.step(`${tag}: fertig, ${raw.length} gefunden, ${inserted - vorher} neu · gesamt ${gesamt()}${unbegrenzt ? "" : `/${anzahl}`}`);
+      if (output?.hinweis && !unbegrenzt) hinweisListe.push(`${gebiet}: ${String(output.hinweis).slice(0, 200)}`);
+      return inserted - vorher;
     } catch (e) {
       if (signal?.aborted) throw e;
       if (/Nutzungslimit/.test(e.message)) throw e;
       // Ein einzelner Agent darf scheitern, die anderen laufen weiter.
       progress.step(`${tag}: fehlgeschlagen (${e.message.slice(0, 150)})`);
-      hinweisListe.push(`${gebiet}: fehlgeschlagen`);
+      if (!unbegrenzt) hinweisListe.push(`${gebiet}: fehlgeschlagen`);
+      return 0;
     }
   }
 
+  let erschoepft = false;
   try {
     if (ziel === 0) {
       progress.step("Bereits vollständig (vor dem Neustart gefunden)");
     } else {
-      progress.step(`Suche gestartet: ${ziel} × ${suche}`);
-      const vergeben = [];
-      let nr = 0;
-      // Bis zu 3 Runden: gibt ein Gebiet zu wenig her, sucht die nächste Runde in weiteren Gebieten.
-      for (let runde = 1; runde <= 3 && inserted < ziel; runde++) {
-        const rest = ziel - inserted;
-        const gebiete = await plan(Math.ceil(rest / PRO_AGENT), vergeben);
+      progress.step(unbegrenzt ? `Unbegrenzte Suche gestartet: ${suche}` : `Suche gestartet: ${ziel} × ${suche}`);
+      let nr = vergeben.length;
+      let leereRunden = 0;
+      // Begrenzt: bis zu 3 Runden, bis die Anzahl erreicht ist. Unbegrenzt: Runde um Runde, bis gestoppt
+      // oder die Region ausgeschöpft ist (keine neuen Gebiete oder zwei Runden ohne neue Leads).
+      for (let runde = 1; unbegrenzt || (runde <= 3 && inserted < ziel); runde++) {
+        const n = unbegrenzt ? PARALLEL * 2 : Math.ceil((ziel - inserted) / PRO_AGENT);
+        const gebiete = await plan(n);
+        if (!gebiete.length) {
+          erschoepft = true;
+          break;
+        }
         vergeben.push(...gebiete);
-        const total = nr + gebiete.length;
-        // Etwas mehr verlangen als nötig, weil einzelne Funde Duplikate sein können.
-        const soll = Math.min(PRO_AGENT + 5, Math.ceil((rest / gebiete.length) * 1.15));
+        // Abgesuchte Gebiete merken, damit ein Neustart (z.B. 03:00) nicht von vorn beginnt
+        await db.from("jobs").update({ payload: { ...payload, vergeben } }).eq("id", job.id);
+        const soll = unbegrenzt ? PRO_AGENT + 5 : Math.min(PRO_AGENT + 5, Math.ceil(((ziel - inserted) / gebiete.length) * 1.15));
         const queue = [...gebiete];
+        let neuInRunde = 0;
         await Promise.all(
           Array.from({ length: Math.min(PARALLEL, queue.length) }, async () => {
             while (queue.length && inserted < ziel) {
               if (signal?.aborted) throw new Error(String(signal.reason ?? "abgebrochen"));
-              await agent(++nr, total, queue.shift(), soll);
+              neuInRunde += await agent(++nr, queue.shift(), soll);
             }
           }),
         );
-        if (inserted < ziel && runde < 3) progress.step(`Runde ${runde} fertig: ${inserted}/${ziel}. Sucht in weiteren Gebieten.`);
+        if (unbegrenzt) {
+          leereRunden = neuInRunde === 0 ? leereRunden + 1 : 0;
+          if (leereRunden >= 2) {
+            erschoepft = true;
+            break;
+          }
+          progress.step(`Runde ${runde} fertig: bisher ${gesamt()} Leads. Sucht in weiteren Gebieten.`);
+        } else if (inserted < ziel && runde < 3) {
+          progress.step(`Runde ${runde} fertig: ${inserted}/${ziel}. Sucht in weiteren Gebieten.`);
+        }
       }
     }
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
 
-  const total = inserted + (vorNeustart ?? 0);
-  progress.step(`Fertig: ${total} neue Leads von ${agents} Agents (${skipped} Duplikate übersprungen)`);
+  progress.step(`Fertig: ${gesamt()} neue Leads von ${agents} Agents${erschoepft ? ", Region ausgeschöpft" : ""} (${skipped} Duplikate übersprungen)`);
   return {
     found,
-    inserted: total,
+    inserted: gesamt(),
     skipped,
     agents,
+    erschoepft: erschoepft || undefined,
     hinweis: hinweisListe.join(" · ").slice(0, 1000) || undefined,
     searches,
     fetches,

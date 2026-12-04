@@ -164,3 +164,30 @@ export const campaignTone = (status: string) =>
       : status === "abgeschlossen"
         ? "bg-blue-50 text-blue-700 ring-blue-200"
         : "bg-amber-50 text-amber-800 ring-amber-200";
+
+/** Kantone für die Lead-Suche (Kürzel → Name). "CH" = ganze Schweiz. */
+export const KANTONE = [
+  ["CH", "Ganze Schweiz"],
+  ["AG", "Aargau"], ["AI", "Appenzell Innerrhoden"], ["AR", "Appenzell Ausserrhoden"], ["BE", "Bern"],
+  ["BL", "Basel-Landschaft"], ["BS", "Basel-Stadt"], ["FR", "Freiburg"], ["GE", "Genf"], ["GL", "Glarus"],
+  ["GR", "Graubünden"], ["JU", "Jura"], ["LU", "Luzern"], ["NE", "Neuenburg"], ["NW", "Nidwalden"],
+  ["OW", "Obwalden"], ["SG", "St. Gallen"], ["SH", "Schaffhausen"], ["SO", "Solothurn"], ["SZ", "Schwyz"],
+  ["TG", "Thurgau"], ["TI", "Tessin"], ["UR", "Uri"], ["VD", "Waadt"], ["VS", "Wallis"], ["ZG", "Zug"], ["ZH", "Zürich"],
+] as const;
+export type KantonCode = (typeof KANTONE)[number][0];
+export const kantonName = (code: string) => KANTONE.find(([c]) => c === code)?.[1] ?? null;
+
+/** Vorschläge für das Feld Branche (frei ergänzbar). */
+export const BRANCHEN = [
+  "Coiffeur", "Barbershop", "Kosmetikstudio", "Nagelstudio", "Massage", "Physiotherapie", "Osteopathie", "Zahnarzt",
+  "Arztpraxis", "Tierarzt", "Psychotherapie", "Ernährungsberatung", "Fitnessstudio", "Yoga-Studio", "Personal Trainer",
+  "Restaurant", "Café", "Bäckerei", "Metzgerei", "Catering", "Bar", "Hotel", "Ferienwohnung",
+  "Schreinerei", "Zimmerei", "Malergeschäft", "Gipser", "Plattenleger", "Bodenleger", "Elektroinstallateur",
+  "Sanitär", "Heizung", "Dachdecker", "Spenglerei", "Gartenbau", "Baugeschäft", "Metallbau", "Fensterbau",
+  "Küchenbau", "Umzugsfirma", "Reinigungsfirma", "Hauswartung", "Schlüsseldienst",
+  "Autogarage", "Carrosserie", "Fahrschule", "Velogeschäft", "Taxi",
+  "Treuhand", "Steuerberatung", "Anwaltskanzlei", "Notariat", "Immobilien", "Versicherungsberatung", "Architekt",
+  "Ingenieurbüro", "Fotograf", "Grafikdesign", "Eventagentur", "Musikschule", "Nachhilfe", "Kita",
+  "Blumengeschäft", "Optiker", "Hörgeräte", "Boutique", "Schuhmacher", "Schneiderei", "Goldschmied",
+  "Hundesalon", "Tierpension", "Apotheke", "Drogerie", "Weingut", "Hofladen",
+] as const;

@@ -72,7 +72,9 @@ async function runJob(job) {
   log(`Auftrag ${job.id} (${job.type}) gestartet`);
   const progress = progressWriter(job.id);
   const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort("Zeitlimit von 30 Minuten überschritten"), JOB_TIMEOUT_MS);
+  // Lead-Suchen laufen länger (unbegrenzte Suchen ohne Zeitlimit, bis sie gestoppt werden)
+  const limitMs = job.type === "lead_search" ? (job.payload?.unbegrenzt ? 0 : 6 * 3600_000) : JOB_TIMEOUT_MS;
+  const timeout = limitMs ? setTimeout(() => controller.abort(`Zeitlimit von ${Math.round(limitMs / 60_000)} Minuten überschritten`), limitMs) : null;
   const cancelPoll = setInterval(async () => {
     const { data } = await db.from("jobs").select("cancel_requested").eq("id", job.id).maybeSingle();
     if (data?.cancel_requested) controller.abort("canceled");
@@ -90,7 +92,12 @@ async function runJob(job) {
     log(`Auftrag ${job.id} fertig`);
   } catch (err) {
     await progress.done();
-    if (controller.signal.reason === "canceled") {
+    if (controller.signal.reason === "canceled" && job.type === "lead_search") {
+      // Gestoppte Lead-Suche: bereits gespeicherte Leads bleiben, Auftrag gilt als erledigt
+      const { count } = await db.from("companies").select("id", { count: "exact", head: true }).eq("job_id", job.id);
+      await finish(job.id, { status: "done", result: { inserted: count ?? 0, gestoppt: true }, progress: "Gestoppt" });
+      log(`Lead-Suche ${job.id} gestoppt (${count ?? 0} Leads)`);
+    } else if (controller.signal.reason === "canceled") {
       await finish(job.id, { status: "canceled", progress: "Abgebrochen" });
       log(`Auftrag ${job.id} abgebrochen`);
     } else {
@@ -99,7 +106,7 @@ async function runJob(job) {
       log(`Auftrag ${job.id} fehlgeschlagen:`, message);
     }
   } finally {
-    clearTimeout(timeout);
+    if (timeout) clearTimeout(timeout);
     clearInterval(cancelPoll);
     running.delete(job.id);
   }
@@ -110,11 +117,12 @@ async function runJob(job) {
  * wieder einplanen. Nach 3 Versuchen gelten sie als fehlgeschlagen.
  */
 async function recoverStale() {
-  const { data } = await db.from("jobs").select("id, attempts").eq("status", "running").eq("worker", config.workerId);
+  const { data } = await db.from("jobs").select("id, attempts, type, payload").eq("status", "running").eq("worker", config.workerId);
   let requeued = 0;
   let failed = 0;
   for (const j of data ?? []) {
-    if ((j.attempts ?? 0) < 3) {
+    // Unbegrenzte Lead-Suchen laufen über mehrere Nächte (Neustart um 03:00): immer fortsetzen
+    if ((j.attempts ?? 0) < 3 || (j.type === "lead_search" && j.payload?.unbegrenzt)) {
       await db.from("jobs").update({ status: "queued", worker: null, started_at: null, progress: "Nach Neustart erneut eingeplant" }).eq("id", j.id);
       requeued++;
     } else {

@@ -28,7 +28,10 @@ function summary(j: Job): { title: string; done: string; url?: string } {
   const r = (j.result ?? {}) as Record<string, unknown>;
   switch (j.type) {
     case "lead_search":
-      return { title: `${p.branche} in ${p.region} · ${p.anzahl}`, done: `${r.inserted ?? 0} neue Leads${r.skipped ? `, ${r.skipped} bereits vorhanden` : ""}` };
+      return {
+        title: `${p.branche} in ${p.region} · ${p.unbegrenzt ? "unbegrenzt" : p.anzahl}`,
+        done: `${r.gestoppt ? "Gestoppt: " : r.erschoepft ? "Region ausgeschöpft: " : ""}${r.inserted ?? 0} neue Leads${r.skipped ? `, ${r.skipped} bereits vorhanden` : ""}`,
+      };
     case "analyze_website":
       return {
         title: "",
@@ -185,7 +188,9 @@ export default async function AgentsPage() {
                     {open && !j.cancel_requested && (
                       <form action={cancelJob}>
                         <input type="hidden" name="id" value={j.id} />
-                        <button type="submit" className={`${buttonSecondary} px-3 py-1`}>Abbrechen</button>
+                        <button type="submit" className={`${buttonSecondary} px-3 py-1`}>
+                          {j.type === "lead_search" && j.status === "running" ? "Stoppen" : "Abbrechen"}
+                        </button>
                       </form>
                     )}
                   </div>
