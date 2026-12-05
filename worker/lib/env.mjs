@@ -30,7 +30,9 @@ if (!env.SUPABASE_URL || !env.SUPABASE_SECRET_KEY) {
 }
 
 export const config = {
-  workerId: os.hostname().split(".")[0],
+  // Fester Name aus worker.env: macOS hängt bei Namenskonflikten im Netz "-1" an den Rechnernamen,
+  // dann würde der Worker nach einem Neustart seine eigenen laufenden Aufträge nicht wiedererkennen.
+  workerId: env.WORKER_ID || os.hostname().split(".")[0],
   claudeBin: env.CLAUDE_BIN || "claude",
   claudeConfigDir: env.WEBGMACHT_CLAUDE_CONFIG_DIR || path.join(HOME, ".claude-zweitaccount"),
   /** Modell für Entwürfe/Texte: schnell. Lead-Suche nutzt das Standardmodell des Profils. */

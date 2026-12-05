@@ -28,7 +28,8 @@ Aufträge landen in der Tabelle `jobs`. Der Worker auf dem Mac (`worker/worker.m
 Claude Code mit dem Webgmacht-Profil (`~/.claude-zweitaccount`, Abo-Login). KI-Arbeit startet nur durch eine Aktion im
 CRM, nie nach Zeitplan.
 
-- Konfiguration: `~/.config/webgmacht/worker.env` mit `SUPABASE_URL` und `SUPABASE_SECRET_KEY` (nie ins Repo)
+- Konfiguration: `~/.config/webgmacht/worker.env` mit `SUPABASE_URL` und `SUPABASE_SECRET_KEY` (nie ins Repo) sowie
+  `WORKER_ID` (fester Name des Workers, sonst der Rechnername, der sich unter macOS ändern kann)
 - Manuell starten: `npm run worker`
 - Dauerbetrieb: `~/Library/LaunchAgents/ch.webgmacht.worker.plist`
   (`launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/ch.webgmacht.worker.plist`), Log in
