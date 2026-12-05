@@ -24,6 +24,7 @@ export type LeadRow = {
   analyzed_at: string | null;
   preview_url: string | null;
   outreach_status: string | null;
+  is_test: boolean;
 };
 
 export function LeadsTable({ rows, campaigns }: { rows: LeadRow[]; campaigns: { id: string; name: string; is_test: boolean }[] }) {
@@ -192,6 +193,7 @@ export function LeadsTable({ rows, campaigns }: { rows: LeadRow[]; campaigns: { 
                     <Link href={`/leads/${r.id}`} className="font-medium text-ink hover:text-brand">
                       {r.name}
                     </Link>
+                    {r.is_test && <Badge label="Test" tone="ml-2 bg-zinc-100 text-zinc-600 ring-zinc-200" />}
                     <p className="text-muted">{[r.branche, r.ort].filter(Boolean).join(" · ") || " "}</p>
                   </td>
                   <td className="px-3 py-3 text-muted">{r.domain ?? <span className="text-amber-700">keine</span>}</td>

@@ -45,6 +45,7 @@ CRM, nie nach Zeitplan.
 | Typ | KI | Was passiert |
 | --- | --- | --- |
 | `lead_search` | ja | Firmen nach Branche/Region im Web suchen |
+| `company_lookup` | ja | Eine bestimmte Firma (Name oder Website) suchen; pro Treffer im CRM «Testlauf» (Test-Lead, Analyse und immer Entwurf, nie an echte Kampagnen) oder «Normaler Prozess» |
 | `analyze_website` | nein | Screenshots, Mobile-Check, Lighthouse, Score und Potenzial; optional danach Entwurf |
 | `generate_draft` | ja | Inhalte und Bildauswahl durch Claude, Rendering mit `worker/template`, Deploy auf die Preview-Site, QA |
 | `write_outreach` | ja | Persönliche Einleitung pro Lead, Outreach anlegen, nach Instantly übertragen |

@@ -7,12 +7,13 @@ import {
   ChartBar,
   CheckCircle,
   EnvelopeSimple,
+  Flask,
   MagicWand,
   Phone,
   WarningCircle,
   Info,
 } from "@phosphor-icons/react/dist/ssr";
-import { deleteLead, saveLeadNotes, updateLeadStatus } from "@/app/leads-actions";
+import { deleteLead, saveLeadNotes, setLeadTest, updateLeadStatus } from "@/app/leads-actions";
 import { queueSingle, setDraftStatus } from "@/app/pipeline-actions";
 import { getPageClient } from "@/lib/auth";
 import { formatDate } from "@/lib/crm";
@@ -168,6 +169,7 @@ export default async function LeadPage({ params }: PageProps<"/leads/[id]">) {
         <h1 className="text-2xl font-semibold tracking-tight">{c.name}</h1>
         <Badge label={s.label} tone={s.tone} />
         {pot && <Badge label={`Potenzial ${pot.label.toLowerCase()}`} tone={pot.tone} />}
+        {c.is_test && <Badge label="Test" tone="bg-zinc-100 text-zinc-600 ring-zinc-200" />}
       </div>
 
       <div className="flex flex-wrap gap-2">
@@ -183,6 +185,14 @@ export default async function LeadPage({ params }: PageProps<"/leads/[id]">) {
           <input type="hidden" name="company_id" value={c.id} />
           <button type="submit" className={recommend === "draft" ? buttonPrimary : buttonSecondary}>
             <MagicWand size={16} aria-hidden /> {draft ? "Entwurf neu erstellen" : "Entwurf erstellen"}
+          </button>
+        </form>
+        <form action={queueSingle}>
+          <input type="hidden" name="type" value="analyze_website" />
+          <input type="hidden" name="company_id" value={c.id} />
+          <input type="hidden" name="then_draft" value="immer" />
+          <button type="submit" title="Analyse und danach immer ein Entwurf, unabhängig vom Potenzial" className={buttonSecondary}>
+            <Flask size={16} aria-hidden /> Testlauf
           </button>
         </form>
         {c.preview_url && (
@@ -496,6 +506,18 @@ export default async function LeadPage({ params }: PageProps<"/leads/[id]">) {
                 Anrufen
               </a>
             )}
+            <form action={setLeadTest}>
+              <input type="hidden" name="id" value={c.id} />
+              <input type="hidden" name="is_test" value={c.is_test ? "false" : "true"} />
+              <button
+                type="submit"
+                title={c.is_test ? "Lead wird wie jeder andere behandelt und kann angeschrieben werden" : "Test-Leads gehen nie an echte Kampagnen, nur an eine Test-E-Mail"}
+                className={`${buttonSecondary} w-full`}
+              >
+                <Flask size={16} aria-hidden />
+                {c.is_test ? "In normalen Prozess übernehmen" : "Als Test markieren"}
+              </button>
+            </form>
             <DeleteButton id={c.id} action={deleteLead} label="Lead löschen" confirmText="Diesen Lead endgültig löschen?" />
           </section>
         </aside>

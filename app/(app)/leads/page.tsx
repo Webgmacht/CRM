@@ -25,7 +25,7 @@ export default async function LeadsPage({ searchParams }: PageProps<"/leads">) {
   let query = supabase
     .from("companies")
     .select(
-      "id, created_at, name, branche, ort, domain, email, status, website_score, potential, analyzed_at, preview_url, outreach_status",
+      "id, created_at, name, branche, ort, domain, email, status, website_score, potential, analyzed_at, preview_url, outreach_status, is_test",
       { count: "exact" },
     )
     .order("created_at", { ascending: false })

@@ -47,6 +47,7 @@ export type Company = Record<LeadField, string | null> & {
   preview_url: string | null;
   draft_at: string | null;
   outreach_status: string | null;
+  is_test: boolean;
 };
 
 export const JOB_STATUSES = {
@@ -61,6 +62,7 @@ export type JobStatus = keyof typeof JOB_STATUSES;
 
 export const JOB_TYPES: Record<string, string> = {
   lead_search: "Lead-Suche",
+  company_lookup: "Firmensuche",
   analyze_website: "Website-Analyse",
   generate_draft: "Entwurf",
   write_outreach: "Mailtexte",
@@ -135,6 +137,19 @@ export type Job = {
   started_at: string | null;
   finished_at: string | null;
 };
+
+/** Treffer der gezielten Firmensuche (Ergebnis eines company_lookup-Auftrags). */
+export type LookupCandidate = LeadInput & { sicherheit?: "hoch" | "mittel" | "tief"; existing_id?: string | null };
+
+/** Domain einer Website wie in der Datenbank (normalize_domain): ohne Schema und www, klein. */
+export function domainOf(website: string | null | undefined) {
+  if (!website) return "";
+  try {
+    return new URL(/^[a-z]+:\/\//i.test(website) ? website : `https://${website}`).hostname.replace(/^www\./, "").toLowerCase();
+  } catch {
+    return "";
+  }
+}
 
 /** Worker gilt als online, wenn er sich in den letzten 90 Sekunden gemeldet hat. */
 export const WORKER_ONLINE_MS = 90_000;

@@ -17,6 +17,7 @@ import { analyzeWebsite } from "./jobs/analyze.mjs";
 import { generateDraft } from "./jobs/draft.mjs";
 import { replySuggestion, autoReply, writeOutreach } from "./jobs/outreach.mjs";
 import { usageRefresh } from "./jobs/usage.mjs";
+import { companyLookup } from "./jobs/lookup.mjs";
 import { instantlyCampaign, instantlySync, pushInstantly, syncInstantly } from "./jobs/instantly.mjs";
 
 /** Neustart aus dem CRM: Auftrag abschliessen, dann beenden; launchd startet den Worker neu. */
@@ -31,6 +32,7 @@ async function workerRestart() {
 const HANDLERS = {
   worker_restart: workerRestart,
   lead_search: leadSearch,
+  company_lookup: companyLookup,
   generate_draft: generateDraft,
   write_outreach: writeOutreach,
   reply_suggestion: replySuggestion,
@@ -45,6 +47,8 @@ const HANDLERS = {
 /** Arbeitsplätze: KI-Aufträge (Claude) und Aufträge ohne KI laufen getrennt und teilweise parallel. */
 const SLOTS = [
   { name: "ki", types: ["lead_search", "generate_draft", "write_outreach", "reply_suggestion"], size: Number(process.env.AI_SLOTS || 2) },
+  // Gezielte Firmensuche: kurz, wartet nie hinter langen Lead-Suchen
+  { name: "firmensuche", types: ["company_lookup"], size: 1 },
   // Eigener Platz für den Antwort-Agent: Antworten warten nie hinter einer langen Lead-Suche
   { name: "antworten", types: ["auto_reply"], size: 1 },
   { name: "analyse", types: ["analyze_website"], size: Number(process.env.ANALYSIS_SLOTS || 2) },

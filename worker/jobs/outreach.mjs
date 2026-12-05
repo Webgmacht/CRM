@@ -31,9 +31,10 @@ export async function writeOutreach(job, progress, signal) {
   if (!camp) throw new Error("Kampagne nicht gefunden.");
   const ids = company_ids.slice(0, 50);
   const { data: companies } = await db.from("companies").select("*").in("id", ids);
-  const usable = (companies ?? []).filter((c) => test_email || c.email);
+  // Test-Leads gehen nur an eine Test-Adresse, nie an die Firma selbst
+  const usable = (companies ?? []).filter((c) => test_email || (c.email && !c.is_test));
   const skipped = (companies ?? []).length - usable.length;
-  if (!usable.length) throw new Error("Keiner der Leads hat eine E-Mail-Adresse.");
+  if (!usable.length) throw new Error("Keiner der Leads hat eine E-Mail-Adresse (Test-Leads nur mit Test-E-Mail).");
 
   const { data: analyses } = await db
     .from("website_analyses")

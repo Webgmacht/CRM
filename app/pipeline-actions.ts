@@ -12,7 +12,7 @@ const MAX_BATCH = 200;
 export type ActionResult = { ok?: boolean; error?: string; message?: string } | undefined;
 
 const ids = (v: unknown) => (Array.isArray(v) ? v.filter((x): x is string => typeof x === "string" && uuid.test(x)).slice(0, MAX_BATCH) : []);
-const thenDraftOf = (v: unknown) => (v === "hoch" || v === "mittel" ? v : null);
+const thenDraftOf = (v: unknown) => (v === "hoch" || v === "mittel" || v === "immer" ? v : null);
 
 /** Website-Analyse oder Entwurf für mehrere Leads einplanen (ein Auftrag pro Lead). */
 export async function queueForLeads(

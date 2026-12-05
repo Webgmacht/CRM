@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { requireCrmUser } from "@/lib/auth";
-import { cleanLeadInput, isLeadStatus, kantonName } from "@/lib/leads";
+import { cleanLeadInput, domainOf, isLeadStatus, kantonName, type LookupCandidate } from "@/lib/leads";
 
 const uuid = /^[0-9a-f-]{36}$/i;
 const MAX_ROWS_PER_CALL = 500;
@@ -139,4 +139,93 @@ export async function cancelJob(formData: FormData) {
   if (!uuid.test(id)) return;
   await supabase.rpc("cancel_job", { p_id: id });
   revalidatePath("/agents");
+}
+
+// ---------- Gezielte Firmensuche ----------
+
+/** Legt einen Auftrag "Firmensuche" an: der Worker sucht eine bestimmte Firma (Name oder Website). */
+export async function startCompanyLookup(_prev: SearchState, formData: FormData): Promise<SearchState> {
+  const { supabase } = await requireCrmUser();
+  const query = String(formData.get("query") ?? "").replace(/\s+/g, " ").trim().slice(0, 200);
+  const ort = String(formData.get("ort") ?? "").replace(/\s+/g, " ").trim().slice(0, 120);
+  if (query.length < 2) return { error: "Bitte einen Firmennamen oder eine Website angeben." };
+  const { error } = await supabase.from("jobs").insert({ type: "company_lookup", payload: { query, ort } });
+  if (error) {
+    console.error("Firmensuche anlegen fehlgeschlagen:", error.message);
+    return { error: "Auftrag konnte nicht angelegt werden." };
+  }
+  revalidatePath("/agents");
+  return { ok: true };
+}
+
+/**
+ * Übernimmt einen Treffer der Firmensuche als Lead und startet die Analyse.
+ * - test: Lead wird als Test markiert (nie an echte Kampagnen), Analyse und danach immer ein Entwurf
+ * - normal: Lead wie jeder andere, Analyse, Entwurf bei Potenzial hoch
+ * Ist die Firma schon im CRM, wird der bestehende Lead verwendet (ein echter Lead wird nicht zum Test-Lead).
+ */
+export async function takeLookupCandidate(formData: FormData) {
+  const { supabase } = await requireCrmUser();
+  const jobId = String(formData.get("job_id") ?? "");
+  const index = Number(formData.get("index"));
+  const mode = formData.get("mode") === "test" ? "test" : "normal";
+  if (!uuid.test(jobId) || !Number.isInteger(index) || index < 0 || index > 9) return;
+
+  const { data: job } = await supabase.from("jobs").select("type, payload, result").eq("id", jobId).maybeSingle();
+  const cand = (job?.type === "company_lookup" ? (job.result as { candidates?: LookupCandidate[] } | null)?.candidates?.[index] : null) ?? null;
+  const lead = cand ? cleanLeadInput(cand as Record<string, unknown>) : null;
+  if (!lead) return;
+
+  // Bestehenden Lead suchen (gleiche Domain, sonst gleicher Name am gleichen Ort)
+  const domain = domainOf(lead.website);
+  let companyId: string | null = null;
+  if (domain) {
+    const { data } = await supabase.from("companies").select("id").eq("domain", domain).maybeSingle();
+    companyId = data?.id ?? null;
+  }
+  if (!companyId && cand?.existing_id && uuid.test(cand.existing_id)) {
+    const { data } = await supabase.from("companies").select("id").eq("id", cand.existing_id).maybeSingle();
+    companyId = data?.id ?? null;
+  }
+  if (!companyId) {
+    const query = String((job?.payload as { query?: string } | null)?.query ?? "").slice(0, 150);
+    const quelle = `${mode === "test" ? "testlauf" : "firmensuche"}: ${query}`.slice(0, 200);
+    const { data, error } = await supabase
+      .from("companies")
+      .insert({ ...lead, quelle, is_test: mode === "test", job_id: jobId })
+      .select("id")
+      .single();
+    if (error || !data) {
+      // Gleicher Name am gleichen Ort (dedupe_key) bereits vorhanden
+      const esc = (v: string) => v.replace(/[\\%_]/g, "\\$&");
+      const { data: dup } = await supabase.from("companies").select("id").ilike("name", esc(lead.name)).ilike("ort", esc(lead.ort ?? "")).limit(1).maybeSingle();
+      if (!dup) {
+        console.error("Treffer übernehmen fehlgeschlagen:", error?.message);
+        return;
+      }
+      companyId = dup.id;
+    } else {
+      companyId = data.id;
+      await supabase.from("activity_log").insert({ company_id: companyId, action: "import", details: { quelle } });
+    }
+  }
+
+  await supabase.from("jobs").insert({
+    type: "analyze_website",
+    company_id: companyId,
+    payload: { then_draft: mode === "test" ? "immer" : "hoch" },
+  });
+  revalidatePath("/agents");
+  revalidatePath("/leads", "layout");
+  redirect(`/leads/${companyId}`);
+}
+
+/** Test-Markierung eines Leads ein- oder ausschalten (Test-Leads gehen nie an echte Kampagnen). */
+export async function setLeadTest(formData: FormData) {
+  const { supabase } = await requireCrmUser();
+  const id = String(formData.get("id") ?? "");
+  if (!uuid.test(id)) return;
+  const isTest = formData.get("is_test") === "true";
+  await supabase.from("companies").update({ is_test: isTest }).eq("id", id);
+  revalidatePath("/leads", "layout");
 }

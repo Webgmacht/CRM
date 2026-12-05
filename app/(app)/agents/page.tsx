@@ -1,16 +1,17 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { Power } from "@phosphor-icons/react/dist/ssr";
+import { Flask, Lightning, Power } from "@phosphor-icons/react/dist/ssr";
 import { getPageClient } from "@/lib/auth";
 import { formatDate } from "@/lib/crm";
-import { JOB_STATUSES, JOB_TYPES, WORKER_ONLINE_MS, type Job } from "@/lib/leads";
-import { cancelJob } from "@/app/leads-actions";
+import { JOB_STATUSES, JOB_TYPES, WORKER_ONLINE_MS, domainOf, type Job, type LookupCandidate } from "@/lib/leads";
+import { cancelJob, takeLookupCandidate } from "@/app/leads-actions";
 import { restartWorker } from "@/app/pipeline-actions";
 import { Badge } from "@/components/badge";
 import { AutoRefresh } from "@/components/auto-refresh";
+import { CompanyLookupForm } from "@/components/company-lookup-form";
 import { LeadSearchForm } from "@/components/lead-search-form";
 import { PipelineForm } from "@/components/pipeline-form";
-import { buttonSecondary, card } from "@/components/ui";
+import { buttonPrimary, buttonSecondary, card } from "@/components/ui";
 import { InfoTip, PageHeader } from "@/components/page-header";
 
 export const metadata: Metadata = { title: "Leads finden" };
@@ -33,6 +34,10 @@ function summary(j: Job): { title: string; done: string; url?: string } {
         title: `${p.branche} in ${p.region} · ${p.unbegrenzt ? "unbegrenzt" : p.anzahl}`,
         done: `${r.gestoppt ? "Gestoppt: " : r.erschoepft ? "Region ausgeschöpft: " : ""}${r.inserted ?? 0} neue Leads${r.skipped ? `, ${r.skipped} bereits vorhanden` : ""}`,
       };
+    case "company_lookup": {
+      const n = (r.candidates as unknown[] | undefined)?.length ?? 0;
+      return { title: `«${p.query}»${p.ort ? ` in ${p.ort}` : ""}`, done: n ? `${n} Treffer, bitte wählen` : "Nichts gefunden" };
+    }
     case "analyze_website":
       return {
         title: "",
@@ -70,6 +75,20 @@ export default async function AgentsPage() {
     supabase.from("jobs").select("type, status, started_at, finished_at").gte("created_at", since(7)).limit(5000),
   ]);
   const jobs = (jobsData ?? []) as Job[];
+
+  // Treffer der Firmensuche: welche sind schon im CRM?
+  const lookups = jobs.filter((j) => j.type === "company_lookup" && j.status === "done");
+  const cands = lookups.flatMap((j) => ((j.result?.candidates ?? []) as LookupCandidate[]));
+  const domains = [...new Set(cands.map((c) => domainOf(c.website)).filter(Boolean))];
+  const knownIds = [...new Set(cands.map((c) => c.existing_id).filter((x): x is string => Boolean(x)))];
+  const [{ data: byDomain }, { data: byId }] = await Promise.all([
+    domains.length ? supabase.from("companies").select("id, domain, is_test").in("domain", domains) : Promise.resolve({ data: [] }),
+    knownIds.length ? supabase.from("companies").select("id, domain, is_test").in("id", knownIds) : Promise.resolve({ data: [] }),
+  ]);
+  const known = (c: LookupCandidate) => {
+    const d = domainOf(c.website);
+    return (d && byDomain?.find((x) => x.domain === d)) || byId?.find((x) => x.id === c.existing_id) || null;
+  };
   const worker = workers?.[0];
   const online = isOnline(worker?.last_seen);
   const busy = jobs.some((j) => j.status === "queued" || j.status === "running");
@@ -116,6 +135,18 @@ export default async function AgentsPage() {
           </div>
         }
       />
+
+      <section className={`${card} p-5`} aria-labelledby="firmensuche">
+        <h2 id="firmensuche" className="mb-4 flex items-center gap-1.5 font-semibold">
+          Firma gezielt suchen
+          <InfoTip>
+            Eine bestimmte Firma per Name oder Website finden. Bei jedem Treffer wählen Sie: <strong>Testlauf</strong> (Analyse und immer ein Entwurf, der Lead
+            wird als Test markiert und nie an echte Kampagnen übertragen) oder <strong>Normaler Prozess</strong> (Analyse, Entwurf bei hohem Potenzial, danach wie
+            jeder andere Lead).
+          </InfoTip>
+        </h2>
+        <CompanyLookupForm />
+      </section>
 
       <div className="grid grid-cols-1 gap-6 xl:grid-cols-2">
         <section className={`${card} p-5`} aria-labelledby="suche">
@@ -211,6 +242,58 @@ export default async function AgentsPage() {
                     </p>
                   )}
                   {j.status === "done" && hinweis && <p className="text-sm text-muted">Hinweis des Agents: {hinweis}</p>}
+                  {j.type === "company_lookup" && j.status === "done" && (
+                    <ul className="mt-2 space-y-2">
+                      {((j.result?.candidates ?? []) as LookupCandidate[]).map((c, i) => {
+                        const k = known(c);
+                        return (
+                          <li key={i} className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-xl border border-line p-3 text-sm">
+                            <div className="min-w-0 flex-1">
+                              <p className="flex flex-wrap items-center gap-2">
+                                <span className="font-medium">{c.name}</span>
+                                {c.sicherheit && c.sicherheit !== "hoch" && <Badge label={`Sicherheit ${c.sicherheit}`} tone="bg-amber-50 text-amber-800 ring-amber-200" />}
+                                {k && (
+                                  <Link href={`/leads/${k.id}`} className="text-brand hover:underline">
+                                    {k.is_test ? "Im CRM (Test)" : "Bereits im CRM"}
+                                  </Link>
+                                )}
+                              </p>
+                              <p className="truncate text-muted">
+                                {[c.website ? domainOf(c.website) : "keine Website", [c.plz, c.ort].filter(Boolean).join(" "), c.email, c.telefon].filter(Boolean).join(" · ")}
+                              </p>
+                              {c.beschreibung && <p className="line-clamp-2 text-muted">{c.beschreibung}</p>}
+                            </div>
+                            <div className="flex gap-2">
+                              <form action={takeLookupCandidate}>
+                                <input type="hidden" name="job_id" value={j.id} />
+                                <input type="hidden" name="index" value={i} />
+                                <input type="hidden" name="mode" value="test" />
+                                <button
+                                  type="submit"
+                                  title="Analyse und immer ein Entwurf. Neue Leads werden als Test markiert und nie an echte Kampagnen übertragen."
+                                  className={`${buttonSecondary} px-3 py-1`}
+                                >
+                                  <Flask size={14} aria-hidden /> Testlauf
+                                </button>
+                              </form>
+                              <form action={takeLookupCandidate}>
+                                <input type="hidden" name="job_id" value={j.id} />
+                                <input type="hidden" name="index" value={i} />
+                                <input type="hidden" name="mode" value="normal" />
+                                <button
+                                  type="submit"
+                                  title="Als normalen Lead übernehmen: Analyse, bei hohem Potenzial gleich ein Entwurf."
+                                  className={`${buttonPrimary} px-3 py-1`}
+                                >
+                                  <Lightning size={14} aria-hidden /> Normaler Prozess
+                                </button>
+                              </form>
+                            </div>
+                          </li>
+                        );
+                      })}
+                    </ul>
+                  )}
                   {j.error && <p className="text-sm text-red-700">{j.error}</p>}
                   {j.log.length > 0 && (
                     <details className="text-sm">

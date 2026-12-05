@@ -453,9 +453,10 @@ export async function analyzeWebsite(job, progress) {
   const res = await analyzeCompany(company, { jobId: job.id, progress });
 
   // Kette: Entwurf automatisch, wenn das Potenzial der Vorgabe entspricht
-  const thenDraft = job.payload?.then_draft; // 'hoch' | 'mittel' | null
+  // 'immer' (Testlauf): Entwurf unabhängig vom Potenzial
+  const thenDraft = job.payload?.then_draft; // 'immer' | 'hoch' | 'mittel' | null
   const levels = thenDraft === "mittel" ? ["hoch", "mittel"] : thenDraft === "hoch" ? ["hoch"] : [];
-  if (levels.includes(res.potential)) {
+  if (thenDraft === "immer" || levels.includes(res.potential)) {
     await db.from("jobs").insert({ type: "generate_draft", company_id: company.id, batch_id: job.batch_id, payload: { from_job: job.id } });
     progress.step("Entwurf eingeplant");
     res.draft_queued = true;
