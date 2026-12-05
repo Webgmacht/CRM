@@ -176,6 +176,14 @@ export async function setAutoReply(formData: FormData) {
   revalidatePath("/antworten");
 }
 
+/** Abo-Auslastung von Claude neu abfragen (kleiner Aufruf über den Worker). */
+export async function refreshUsage() {
+  const { supabase } = await requireCrmUser();
+  const { count } = await supabase.from("jobs").select("id", { count: "exact", head: true }).eq("type", "usage_refresh").in("status", ["queued", "running"]);
+  if (!count) await supabase.from("jobs").insert({ type: "usage_refresh", payload: {} });
+  revalidatePath("/", "layout");
+}
+
 /** Worker auf dem Mac neu starten (beendet sich, launchd startet ihn sofort neu). */
 export async function restartWorker() {
   const { supabase } = await requireCrmUser();

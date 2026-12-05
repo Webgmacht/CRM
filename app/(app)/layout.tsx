@@ -1,4 +1,6 @@
+import { Suspense } from "react";
 import { SignOut } from "@phosphor-icons/react/dist/ssr";
+import { ClaudeUsage } from "@/components/claude-usage";
 import { signOut } from "@/app/actions";
 import { Brand } from "@/components/brand";
 import { NavLinks } from "@/components/nav-links";
@@ -19,6 +21,11 @@ export default async function AppLayout({ children }: LayoutProps<"/">) {
             <NavLinks />
           </div>
           <div className="ml-auto flex items-center gap-3">
+            <div className="hidden xl:block">
+              <Suspense fallback={null}>
+                <ClaudeUsage />
+              </Suspense>
+            </div>
             <span className="hidden text-sm text-muted 2xl:inline">{user.email}</span>
             <form action={signOut}>
               <button

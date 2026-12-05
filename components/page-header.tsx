@@ -19,7 +19,7 @@ export function InfoTip({ children, align = "center", wide = false }: { children
       </span>
       <span
         role="tooltip"
-        className={`pointer-events-none invisible absolute top-full z-50 mt-2 ${pos} ${wide ? "w-80" : "w-64"} rounded-xl bg-ink px-3.5 py-2.5 text-left text-xs leading-relaxed font-normal tracking-normal normal-case text-white/90 opacity-0 shadow-xl transition-opacity duration-150 group-focus-within/tip:visible group-focus-within/tip:opacity-100 group-hover/tip:visible group-hover/tip:opacity-100`}
+        className={`pointer-events-none absolute top-full z-50 mt-2 hidden ${pos} ${wide ? "w-80" : "w-64"} max-w-[calc(100vw-2rem)] rounded-xl bg-ink px-3.5 py-2.5 text-left text-xs leading-relaxed font-normal tracking-normal normal-case text-white/90 shadow-xl group-focus-within/tip:block group-hover/tip:block`}
       >
         {children}
       </span>

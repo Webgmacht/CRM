@@ -5,6 +5,7 @@ import { getPageClient } from "@/lib/auth";
 import { PACKAGES, STATUSES, formatChf, formatDate, type ContactRequest } from "@/lib/crm";
 import { StatusBadge } from "@/components/status-badge";
 import { InfoTip, PageHeader } from "@/components/page-header";
+import { ClaudeUsage } from "@/components/claude-usage";
 import { buttonPrimary, buttonSecondary, card } from "@/components/ui";
 import { WORKER_ONLINE_MS } from "@/lib/leads";
 
@@ -99,6 +100,10 @@ export default async function OverviewPage() {
       <PageHeader
         title="Übersicht"
         actions={
+          <>
+          <div className="xl:hidden">
+            <ClaudeUsage />
+          </div>
           <Link
             href="/agents"
             title="Worker = Programm auf Ihrem Mac, das Suchen, Analysen und Entwürfe ausführt"
@@ -107,6 +112,7 @@ export default async function OverviewPage() {
             <span className={`size-2 rounded-full ${online ? "bg-emerald-500" : "bg-rose-500"}`} aria-hidden />
             {online ? (running ? `${running} Aufträge in Arbeit` : "System bereit") : "Worker offline"}
           </Link>
+          </>
         }
       />
 

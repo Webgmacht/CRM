@@ -16,6 +16,7 @@ import { leadSearch } from "./jobs/lead-search.mjs";
 import { analyzeWebsite } from "./jobs/analyze.mjs";
 import { generateDraft } from "./jobs/draft.mjs";
 import { replySuggestion, autoReply, writeOutreach } from "./jobs/outreach.mjs";
+import { usageRefresh } from "./jobs/usage.mjs";
 import { instantlyCampaign, instantlySync, pushInstantly, syncInstantly } from "./jobs/instantly.mjs";
 
 /** Neustart aus dem CRM: Auftrag abschliessen, dann beenden; launchd startet den Worker neu. */
@@ -34,6 +35,7 @@ const HANDLERS = {
   write_outreach: writeOutreach,
   reply_suggestion: replySuggestion,
   auto_reply: autoReply,
+  usage_refresh: usageRefresh,
   analyze_website: analyzeWebsite,
   instantly_campaign: instantlyCampaign,
   push_instantly: pushInstantly,
@@ -47,7 +49,7 @@ const SLOTS = [
   { name: "antworten", types: ["auto_reply"], size: 1 },
   { name: "analyse", types: ["analyze_website"], size: Number(process.env.ANALYSIS_SLOTS || 2) },
   { name: "instantly", types: ["instantly_campaign", "push_instantly", "instantly_sync"], size: 1 },
-  { name: "system", types: ["worker_restart"], size: 1 },
+  { name: "system", types: ["worker_restart", "usage_refresh"], size: 1 },
 ];
 
 const POLL_MS = 4_000;

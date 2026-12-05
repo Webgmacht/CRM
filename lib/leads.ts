@@ -69,6 +69,8 @@ export const JOB_TYPES: Record<string, string> = {
   instantly_sync: "Abgleich Instantly",
   reply_suggestion: "Antwortvorschlag",
   worker_restart: "Worker-Neustart",
+  usage_refresh: "Abo-Auslastung",
+  auto_reply: "Antwort-Agent",
 };
 
 export const POTENTIAL: Record<string, { label: string; tone: string }> = {

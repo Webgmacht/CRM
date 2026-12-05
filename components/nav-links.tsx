@@ -31,7 +31,7 @@ export function NavLinks() {
               active ? "bg-brand-soft text-brand-strong" : "text-muted hover:bg-bg hover:text-ink"
             }`}
           >
-            <Icon size={16} weight={active ? "fill" : "regular"} aria-hidden className="hidden lg:block" />
+            <Icon size={16} weight={active ? "fill" : "regular"} aria-hidden className="hidden 2xl:block" />
             {l.label}
           </Link>
         );

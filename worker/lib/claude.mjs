@@ -1,7 +1,25 @@
 import { spawn } from "node:child_process";
 import { mkdirSync } from "node:fs";
 import readline from "node:readline";
-import { config } from "./env.mjs";
+import { config, db } from "./env.mjs";
+
+/**
+ * Abo-Auslastung aus den offiziellen rate_limit_event-Meldungen von Claude Code speichern
+ * (5-Stunden-Fenster und Wochenlimit). Höchstens alle 20 s ein Schreibvorgang.
+ */
+let lastUsageWrite = 0;
+async function saveUsage(info) {
+  const w = info?.unifiedWindows;
+  if (!w) return;
+  if (Date.now() - lastUsageWrite < 20_000) return;
+  lastUsageWrite = Date.now();
+  const pick = (x) => (x ? { utilization: x.utilization ?? null, resetsAt: x.resetsAt ?? null, status: x.status ?? null } : null);
+  const value = { five_hour: pick(w.five_hour), seven_day: pick(w.seven_day), status: info.status ?? null, at: new Date().toISOString() };
+  await db.from("crm_settings").upsert({ key: "claude_usage", value }).then(
+    () => {},
+    () => {},
+  );
+}
 
 /**
  * Startet Claude Code (Webgmacht-Profil, Abo-Login) im Druckmodus und liefert das strukturierte Ergebnis.
@@ -42,6 +60,8 @@ export function runClaude({ prompt, schema, allowedTools = [], writable = [], mo
       }
       if (e.type === "assistant") {
         for (const b of e.message?.content ?? []) if (b.type === "tool_use") onTool?.(b.name, b.input ?? {});
+      } else if (e.type === "rate_limit_event") {
+        saveUsage(e.rate_limit_info);
       } else if (e.type === "result") {
         result = e;
       }
