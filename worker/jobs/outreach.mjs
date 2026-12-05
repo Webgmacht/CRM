@@ -1,6 +1,6 @@
 import { activity, config, db } from "../lib/env.mjs";
 import { runClaude } from "../lib/claude.mjs";
-import { pushOutreach, sendReply, autoReplyEnabled } from "./instantly.mjs";
+import { pushOutreach, sendReply, autoReplyEnabled, startTestCampaign } from "./instantly.mjs";
 
 const SCHEMA = {
   type: "object",
@@ -99,7 +99,9 @@ export async function writeOutreach(job, progress, signal) {
     if (!camp.instantly_id) progress.step("Kampagne ist noch nicht in Instantly angelegt: Übertragung folgt nach dem Anlegen");
     else pushedResult = await pushOutreach(camp.id, progress, { onlyIds: (saved ?? []).map((s) => s.id) });
   }
-  return { prepared: saved?.length ?? 0, skipped, pushed: pushedResult?.pushed ?? 0, failed: pushedResult?.failed ?? 0, test: Boolean(test_email), usage };
+  // Testlauf: Mail soll wirklich rausgehen → Testkampagne starten bzw. sagen, warum sie wartet
+  const started = test_email && pushedResult?.pushed ? await startTestCampaign(camp.id, progress) : {};
+  return { prepared: saved?.length ?? 0, skipped, pushed: pushedResult?.pushed ?? 0, failed: pushedResult?.failed ?? 0, test: Boolean(test_email), ...started, usage };
 }
 
 const REPLY_SCHEMA = {

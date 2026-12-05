@@ -57,7 +57,7 @@ function summary(j: Job): { title: string; done: string; url?: string } {
     case "write_outreach":
       return {
         title: `${(p.company_ids as string[] | undefined)?.length ?? 0} Leads${p.test_email ? ` · Test an ${p.test_email}` : ""}`,
-        done: `${r.prepared ?? 0} vorbereitet, ${r.pushed ?? 0} übertragen${r.skipped ? `, ${r.skipped} ohne E-Mail` : ""}`,
+        done: `${r.prepared ?? 0} vorbereitet, ${r.pushed ?? 0} übertragen${r.skipped ? `, ${r.skipped} ohne E-Mail` : ""}${r.started ? ", Testkampagne gestartet" : ""}`,
       };
     case "instantly_sync":
       return { title: "", done: r.campaigns ? `${r.sent ?? 0} gesendet, ${r.replies ?? 0} neue Antworten` : "Keine Kampagnen" };

@@ -99,7 +99,8 @@ export async function instantlyCampaign(job, progress) {
   progress.step(`In Instantly angelegt (${senders.length} Absender), pausiert`);
   // Bereits vorbereitete Mails dieser Kampagne gleich übertragen
   const pushed = await pushOutreach(camp.id, progress);
-  return { instantly_id: created.id, senders: senders.length, pushed: pushed.pushed };
+  const started = camp.is_test && pushed.pushed ? await startTestCampaign(camp.id, progress) : {};
+  return { instantly_id: created.id, senders: senders.length, pushed: pushed.pushed, ...started };
 }
 
 /** Überträgt vorbereitete Outreach-Einträge einer Kampagne nach Instantly. */
@@ -115,6 +116,8 @@ export async function pushOutreach(campaignId, progress, { onlyIds } = {}) {
     const c = o.companies ?? {};
     const [first, ...rest] = String(c.kontaktperson ?? "").split(" ");
     try {
+      // Wiederholter Testlauf an dieselbe Adresse: alten Test-Lead entfernen, sonst überspringt Instantly ihn (skip_if_in_campaign)
+      if (o.is_test && o.instantly_lead_id) await api("DELETE", `/leads/${o.instantly_lead_id}`).catch(() => {});
       const res = await api("POST", "/leads", {
         campaign: camp.instantly_id,
         email: o.email,
@@ -145,6 +148,26 @@ export async function pushOutreach(campaignId, progress, { onlyIds } = {}) {
     progress?.step(`Nach Instantly übertragen: ${pushed}${failed ? `, ${failed} Fehler` : ""}`);
   }
   return { pushed, failed };
+}
+
+/**
+ * Testkampagne nach dem Übertragen starten, damit die Test-Mail sofort rausgeht.
+ * Nur wenn die Kampagne als Test markiert ist und ausschliesslich Test-Einträge enthält (nie echte Firmen).
+ * Liefert einen Hinweis, wenn die Kampagne nicht gestartet werden darf und die Mail deshalb wartet.
+ */
+export async function startTestCampaign(campaignId, progress) {
+  const { data: camp } = await db.from("campaigns").select("id, instantly_id, is_test, status").eq("id", campaignId).maybeSingle();
+  if (!camp?.instantly_id) return { hinweis: "Kampagne ist noch nicht in Instantly angelegt: Die Test-Mail geht erst nach dem Anlegen und Starten raus." };
+  if (camp.status === "aktiv") return { started: false };
+  if (!camp.is_test) {
+    return { hinweis: "Die Kampagne ist nicht gestartet: Die Test-Mail geht erst raus, wenn Sie die Kampagne starten (dann auch an alle echten Leads darin)." };
+  }
+  const { count } = await db.from("outreach").select("id", { count: "exact", head: true }).eq("campaign_id", camp.id).eq("is_test", false);
+  if (count) return { hinweis: "Die Testkampagne enthält echte Firmen und wird deshalb nicht automatisch gestartet. Bitte selbst starten." };
+  await api("POST", `/campaigns/${camp.instantly_id}/activate`);
+  await db.from("campaigns").update({ status: "aktiv" }).eq("id", camp.id);
+  progress?.step("Testkampagne gestartet, Mail geht in wenigen Minuten raus");
+  return { started: true };
 }
 
 export async function pushInstantly(job, progress) {
