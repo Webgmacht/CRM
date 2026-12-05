@@ -202,15 +202,17 @@ export async function leadSearch(job, progress, signal) {
       const { output, usage: u } = await claude(
         {
           prompt: [
-            `Teile die Schweizer Region "${region}" für eine Firmensuche (Branche "${branche}") in ${n} Teilgebiete auf.`,
             unbegrenzt
-              ? `Die Suche soll die Region vollständig abdecken. Teilgebiete möglichst fein: einzelne Gemeinden, bei Städten einzelne Stadtkreise oder Quartiere.`
+              ? `Nenne die nächsten ${n} Teilgebiete der Schweizer Region "${region}" für eine vollständige Firmensuche (Branche "${branche}").`
+              : `Teile die Schweizer Region "${region}" für eine Firmensuche (Branche "${branche}") in ${n} Teilgebiete auf.`,
+            unbegrenzt
+              ? `Die Suche geht Gemeinde für Gemeinde durch die ganze Region. Jedes Teilgebiet ist EINE Gemeinde; grosse Städte (z.B. Bern, Basel, Biel, Thun) in einzelne Stadtteile oder Quartiere aufteilen; nur sehr kleine Nachbargemeinden (unter ca. 2000 Einwohner) zu höchstens 3 zusammenfassen. Niemals Bezirke, Verwaltungskreise oder Landesteile. Beginne mit den grössten Orten.`
               : `Teilgebiete = konkrete Gemeinden, Stadtkreise, Quartiere oder Gruppen benachbarter Gemeinden, die sich nicht überschneiden und zusammen die ganze Region abdecken. Grössere Orte eher einzeln, kleine Gemeinden zusammenfassen.`,
             (payload.kantone?.length ?? 0) > 1
               ? `Die Region umfasst mehrere Kantone: verteile die Teilgebiete über alle Kantone und nenne bei jedem Teilgebiet den Kanton (z.B. "Baden (AG)").`
               : ``,
-            vergeben.length ? `Diese Gebiete wurden schon abgesucht, wähle ausschliesslich andere:\n${vergeben.join("\n")}` : ``,
-            unbegrenzt ? `Wenn kein sinnvolles Gebiet in der Region mehr übrig ist, gib eine leere Liste zurück.` : ``,
+            vergeben.length ? `Diese Teilgebiete wurden schon abgesucht. Wähle ausschliesslich Gemeinden oder Stadtteile, die darin nicht genannt sind:\n${vergeben.join("\n")}` : ``,
+            unbegrenzt ? `Gib nur dann eine leere Liste zurück, wenn wirklich jede Gemeinde der Region in der obigen Liste steht.` : ``,
             `Gib nur die Liste der Teilgebiete zurück, jeweils kurz, z.B. "Winterthur Seen und Oberwinterthur".`,
           ]
             .filter(Boolean)
@@ -232,13 +234,16 @@ export async function leadSearch(job, progress, signal) {
     return Array.from({ length: n }, (_, i) => `${region} (Teil ${i + 1} von ${n}, wähle andere Orte als die übrigen Agents)`);
   }
 
-  async function agent(nr, gebiet, soll) {
+  async function agent(nr, gebiet, soll, durchgang = 1) {
     agents++;
-    const tag = `Agent ${nr} · ${gebiet.slice(0, 40)}`;
+    const tag = `Agent ${nr} · ${gebiet.slice(0, 40)}${durchgang > 1 ? ` (Durchgang ${durchgang})` : ""}`;
     progress.step(`${tag}: gestartet (${soll} Leads)`);
     const prompt = [
       `Du bist einer von mehreren Recherche-Agents für webgmacht.ch, eine Schweizer Agentur, die KMU Websites zum Fixpreis baut.`,
       `Gesamtauftrag: Branche "${branche}" in "${region}". DEIN Teilgebiet: "${gebiet}".`,
+      durchgang > 1
+        ? `Dieses Teilgebiet wurde schon ${durchgang - 1}× abgesucht und hat noch mehr Firmen. Suche gezielt WEITERE (andere Suchbegriffe, Verzeichnis-Seiten 2, 3 usw., Nachbarquartiere des Gebiets).`
+        : ``,
       unbegrenzt
         ? `Finde möglichst alle (bis ${soll}) echten, aktuell tätigen Unternehmen der Branche "${branche}" mit Sitz in deinem Teilgebiet.`
         : `Finde ${soll} echte, aktuell tätige Unternehmen der Branche "${branche}" mit Sitz in deinem Teilgebiet.`,
@@ -299,39 +304,65 @@ export async function leadSearch(job, progress, signal) {
     } else {
       progress.step(unbegrenzt ? `Unbegrenzte Suche gestartet: ${suche}` : `Suche gestartet: ${ziel} × ${suche}`);
       let nr = vergeben.length;
-      let leereRunden = 0;
-      // Begrenzt: bis zu 3 Runden, bis die Anzahl erreicht ist. Unbegrenzt: Runde um Runde, bis gestoppt
-      // oder die Region ausgeschöpft ist (keine neuen Gebiete oder zwei Runden ohne neue Leads).
-      for (let runde = 1; unbegrenzt || (runde <= 3 && inserted < ziel); runde++) {
-        const n = unbegrenzt ? PARALLEL * 2 : Math.ceil((ziel - inserted) / PRO_AGENT);
-        const gebiete = await plan(n);
-        if (!gebiete.length) {
-          erschoepft = true;
-          break;
-        }
-        vergeben.push(...gebiete);
-        // Abgesuchte Gebiete merken, damit ein Neustart (z.B. 03:00) nicht von vorn beginnt
-        await db.from("jobs").update({ payload: { ...payload, vergeben } }).eq("id", job.id);
-        const soll = unbegrenzt ? PRO_AGENT + 5 : Math.min(PRO_AGENT + 5, Math.ceil(((ziel - inserted) / gebiete.length) * 1.15));
-        const queue = [...gebiete];
-        let neuInRunde = 0;
-        await Promise.all(
-          Array.from({ length: Math.min(PARALLEL, queue.length) }, async () => {
-            while (queue.length && inserted < ziel) {
-              if (signal?.aborted) throw new Error(String(signal.reason ?? "abgebrochen"));
-              neuInRunde += await agent(++nr, queue.shift(), soll);
+      if (unbegrenzt) {
+        // Unbegrenzt: Gemeinde für Gemeinde. Ein Gebiet, das noch viele neue Firmen liefert, wird erneut abgesucht
+        // (bis 4 Durchgänge). Ende erst, wenn der Planer keine Gemeinden mehr hat und nichts mehr offen ist,
+        // oder drei Runden nacheinander nichts Neues bringen.
+        const pending = [];
+        const soll = PRO_AGENT + 5;
+        let leereRunden = 0;
+        for (let runde = 1; ; runde++) {
+          if (pending.length < PARALLEL) {
+            const gebiete = await plan(PARALLEL * 3);
+            if (gebiete.length) {
+              vergeben.push(...gebiete);
+              // Abgesuchte Gebiete merken, damit ein Neustart (z.B. 03:00) nicht von vorn beginnt
+              await db.from("jobs").update({ payload: { ...payload, vergeben } }).eq("id", job.id);
+              pending.push(...gebiete.map((g) => ({ g, durchgang: 1 })));
             }
-          }),
-        );
-        if (unbegrenzt) {
-          leereRunden = neuInRunde === 0 ? leereRunden + 1 : 0;
-          if (leereRunden >= 2) {
+          }
+          if (!pending.length) {
             erschoepft = true;
             break;
           }
-          progress.step(`Runde ${runde} fertig: bisher ${gesamt()} Leads. Sucht in weiteren Gebieten.`);
-        } else if (inserted < ziel && runde < 3) {
-          progress.step(`Runde ${runde} fertig: ${inserted}/${ziel}. Sucht in weiteren Gebieten.`);
+          const batch = pending.splice(0, PARALLEL * 3);
+          let neuInRunde = 0;
+          await Promise.all(
+            Array.from({ length: Math.min(PARALLEL, batch.length) }, async () => {
+              while (batch.length) {
+                if (signal?.aborted) throw new Error(String(signal.reason ?? "abgebrochen"));
+                const item = batch.shift();
+                const neu = await agent(++nr, item.g, soll, item.durchgang);
+                neuInRunde += neu;
+                if (neu >= soll * 0.6 && item.durchgang < 4) pending.push({ g: item.g, durchgang: item.durchgang + 1 });
+              }
+            }),
+          );
+          leereRunden = neuInRunde === 0 ? leereRunden + 1 : 0;
+          if (leereRunden >= 3) {
+            erschoepft = true;
+            break;
+          }
+          progress.step(`Runde ${runde} fertig: bisher ${gesamt()} Leads, ${vergeben.length} Gebiete abgesucht.`);
+        }
+      } else {
+        // Begrenzt: bis zu 3 Runden, bis die Anzahl erreicht ist.
+        for (let runde = 1; runde <= 3 && inserted < ziel; runde++) {
+          const gebiete = await plan(Math.ceil((ziel - inserted) / PRO_AGENT));
+          if (!gebiete.length) break;
+          vergeben.push(...gebiete);
+          await db.from("jobs").update({ payload: { ...payload, vergeben } }).eq("id", job.id);
+          const soll = Math.min(PRO_AGENT + 5, Math.ceil(((ziel - inserted) / gebiete.length) * 1.15));
+          const queue = [...gebiete];
+          await Promise.all(
+            Array.from({ length: Math.min(PARALLEL, queue.length) }, async () => {
+              while (queue.length && inserted < ziel) {
+                if (signal?.aborted) throw new Error(String(signal.reason ?? "abgebrochen"));
+                await agent(++nr, queue.shift(), soll);
+              }
+            }),
+          );
+          if (inserted < ziel && runde < 3) progress.step(`Runde ${runde} fertig: ${inserted}/${ziel}. Sucht in weiteren Gebieten.`);
         }
       }
     }
