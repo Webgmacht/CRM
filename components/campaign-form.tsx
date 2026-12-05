@@ -51,6 +51,7 @@ export function CampaignForm() {
             <span className="mt-1 block"><code>{"{{anrede}}"}</code> «Guten Tag Frau Muster» oder «Guten Tag»</span>
             <span className="block"><code>{"{{personalisierung}}"}</code> 2–3 Sätze, von Claude pro Firma geschrieben</span>
             <span className="block"><code>{"{{firma}}"}</code>, <code>{"{{ort}}"}</code> Name und Ort</span>
+            <span className="block"><code>{"{{paketname}}"}</code>, <code>{"{{einmalpreis}}"}</code> vorgeschlagenes Paket nach Umfang der heutigen Website (z.B. «Professional», «CHF 1&apos;490»)</span>
             <span className="block"><code>{"{{preview_url}}"}</code> Link zum Entwurf</span>
           </InfoTip>
         </span>

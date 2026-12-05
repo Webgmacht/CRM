@@ -25,12 +25,17 @@ async function api(method, pathname, body) {
 
 const STATUS = { 0: "entwurf", 1: "aktiv", 2: "pausiert", 3: "abgeschlossen", 4: "läuft an", [-1]: "konto_fehler", [-2]: "bounce_schutz", [-99]: "gesperrt" };
 
-const toHtml = (text) =>
+const escapeHtml = (s) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+
+/**
+ * Mailtext → HTML für Instantly: jede Zeile als eigenes <div>, Leerzeilen als <div><br /></div>.
+ * Loser Text zwischen <br/> wird von Instantly entfernt (die Mail kam dann leer an).
+ */
+export const toHtml = (text) =>
   String(text ?? "")
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;")
-    .replace(/\r?\n/g, "<br/>");
+    .split(/\r?\n/)
+    .map((line) => (line.trim() ? `<div>${escapeHtml(line)}</div>` : "<div><br /></div>"))
+    .join("");
 
 /** Antwort im bestehenden Mail-Verlauf senden (über das Instantly-Konto, das die Mail empfangen hat). */
 export async function sendReply({ eaccount, replyToId, subject, text }) {
@@ -103,6 +108,26 @@ export async function instantlyCampaign(job, progress) {
   return { instantly_id: created.id, senders: senders.length, pushed: pushed.pushed, ...started };
 }
 
+// Pakete von webgmacht.ch (wie lib/crm.ts PACKAGES)
+const PAKETE = { starter: ["Starter", "CHF 990"], professional: ["Professional", "CHF 1'490"], premium: ["Premium", "CHF 1'990"] };
+
+/**
+ * Paketvorschlag für {{paketname}} und {{einmalpreis}}: nach Umfang der bestehenden Website
+ * (Menüpunkte laut letzter Analyse). Keine Website oder bis 3 Seiten: Starter, bis 5: Professional, sonst Premium.
+ */
+async function paketFor(companyId) {
+  const { data } = await db
+    .from("website_analyses")
+    .select("status, content")
+    .eq("company_id", companyId)
+    .order("created_at", { ascending: false })
+    .limit(1)
+    .maybeSingle();
+  if (!data || data.status !== "ok") return PAKETE.starter;
+  const seiten = new Set((data.content?.nav ?? []).map((l) => { try { return new URL(l.href).pathname.replace(/\/$/, ""); } catch { return null; } }).filter(Boolean)).size;
+  return seiten > 5 ? PAKETE.premium : seiten > 3 ? PAKETE.professional : PAKETE.starter;
+}
+
 /** Überträgt vorbereitete Outreach-Einträge einer Kampagne nach Instantly. */
 export async function pushOutreach(campaignId, progress, { onlyIds } = {}) {
   const { data: camp } = await db.from("campaigns").select("*").eq("id", campaignId).maybeSingle();
@@ -116,6 +141,7 @@ export async function pushOutreach(campaignId, progress, { onlyIds } = {}) {
     const c = o.companies ?? {};
     const [first, ...rest] = String(c.kontaktperson ?? "").split(" ");
     try {
+      const [paketname, einmalpreis] = await paketFor(o.company_id);
       // Wiederholter Testlauf an dieselbe Adresse: alten Test-Lead entfernen, sonst überspringt Instantly ihn (skip_if_in_campaign)
       if (o.is_test && o.instantly_lead_id) await api("DELETE", `/leads/${o.instantly_lead_id}`).catch(() => {});
       const res = await api("POST", "/leads", {
@@ -135,6 +161,8 @@ export async function pushOutreach(campaignId, progress, { onlyIds } = {}) {
           anrede: o.anrede ?? "Guten Tag",
           personalisierung: o.personalization ?? "",
           preview_url: c.preview_url ?? "",
+          paketname,
+          einmalpreis,
         },
       });
       await db.from("outreach").update({ status: "uebertragen", instantly_lead_id: res.id ?? null, pushed_at: new Date().toISOString(), error: null }).eq("id", o.id);
