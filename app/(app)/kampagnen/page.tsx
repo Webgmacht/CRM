@@ -19,14 +19,7 @@ export default async function KampagnenPage() {
     <div className="space-y-8">
       <PageHeader
         title="Kampagnen"
-        intro="Eine Kampagne ist eine Mail-Serie über Instantly: erste Mail mit dem Link zum Entwurf, nach 3 Tagen eine kurze Nachfass-Mail."
-        stepsOpen={campaigns.length === 0}
-        steps={[
-          <>Unten eine <strong className="text-ink">Kampagne anlegen</strong>. Die Mailtexte sind vorausgefüllt und passen meist schon.</>,
-          <>Unter <Link href="/leads?entwurf=ja" className="text-brand hover:underline">Leads</Link> die Leads mit Entwurf auswählen und «Zu Kampagne» klicken. Jeder bekommt eine persönliche Einleitung.</>,
-          <>Kampagne öffnen und <strong className="text-ink">Starten</strong>. Instantly verschickt Mo–Fr, 8–17 Uhr, verteilt über Ihre Absender-Adressen.</>,
-          <>Antworten erscheinen automatisch unter <Link href="/antworten" className="text-brand hover:underline">Antworten</Link>.</>,
-        ]}
+        info="Mail-Serie über Instantly: erste Mail mit Link zum Entwurf, nach 3 Tagen eine kurze Nachfass-Mail. Versand Mo–Fr, 8–17 Uhr, verteilt über Ihre Absender."
       />
 
       {campaigns.length > 0 && (
@@ -62,8 +55,7 @@ export default async function KampagnenPage() {
       )}
 
       <section className={`${card} p-5`} aria-labelledby="neu">
-        <h2 id="neu" className="font-semibold">Neue Kampagne anlegen</h2>
-        <p className="mt-1 mb-4 text-sm text-muted">Tipp: Für den ersten Versuch «Testkampagne» anhaken und die Mail an Ihre eigene Adresse schicken.</p>
+        <h2 id="neu" className="mb-4 font-semibold">Neue Kampagne</h2>
         <CampaignForm />
       </section>
     </div>

@@ -11,7 +11,6 @@ import {
   Phone,
   WarningCircle,
   Info,
-  Signpost,
 } from "@phosphor-icons/react/dist/ssr";
 import { deleteLead, saveLeadNotes, updateLeadStatus } from "@/app/leads-actions";
 import { queueSingle, setDraftStatus } from "@/app/pipeline-actions";
@@ -36,6 +35,7 @@ import { NotesForm } from "@/components/notes-form";
 import { DeleteButton } from "@/components/delete-button";
 import { AutoRefresh } from "@/components/auto-refresh";
 import { AddToCampaign } from "@/components/add-to-campaign";
+import { InfoTip } from "@/components/page-header";
 import { buttonPrimary, buttonSecondary, card } from "@/components/ui";
 
 export const metadata: Metadata = { title: "Lead" };
@@ -192,49 +192,6 @@ export default async function LeadPage({ params }: PageProps<"/leads/[id]">) {
         )}
       </div>
 
-      {(() => {
-        // Nächster sinnvoller Schritt für diesen Lead, in einfachen Worten
-        const inCampaign = (outreach?.length ?? 0) > 0;
-        const hasReply = (replies?.length ?? 0) > 0;
-        const step = openJobs.length
-          ? { title: "Agents arbeiten gerade an diesem Lead", text: "Die Seite aktualisiert sich automatisch, sobald es fertig ist." }
-          : c.status === "kunde"
-            ? { title: "Kunde gewonnen", text: "Gratulation! Notizen helfen beim Projekt." }
-            : c.status === "ausgeschlossen"
-              ? { title: "Ausgeschlossen", text: "Dieser Lead wird nicht mehr angeschrieben und bei neuen Suchen übersprungen." }
-              : hasReply
-                ? { title: "Antwort bearbeiten", text: "Die Firma hat geantwortet. Lesen Sie die Antwort unten oder unter «Antworten» und melden Sie sich.", href: "/antworten", cta: "Zu den Antworten" }
-                : inCampaign
-                  ? { title: "Auf Antwort warten", text: "Der Lead ist in einer Kampagne. Antworten erscheinen automatisch unter «Antworten»." }
-                  : draft
-                    ? {
-                        title: "Entwurf prüfen und Lead anschreiben",
-                        text: "Öffnen Sie den Entwurf. Gefällt er Ihnen, fügen Sie den Lead rechts einer Kampagne hinzu. Sonst «Entwurf neu erstellen».",
-                      }
-                    : analysis && c.potential === "tief"
-                      ? { title: "Website ist bereits gut", text: "Geringe Verkaufschance. Sie können den Lead ausschliessen oder trotzdem einen Entwurf erstellen." }
-                      : analysis || !c.website
-                        ? { title: "Entwurf erstellen", text: "Klicken Sie oben auf «Entwurf erstellen»: In ca. 3–4 Minuten entsteht eine eigene Vorschau-Website für diese Firma." }
-                        : { title: "Website analysieren", text: "Klicken Sie oben auf «Website analysieren»: Die Analyse bewertet die bestehende Website in ca. 20 Sekunden." };
-        return (
-          <div className={`${card} flex flex-wrap items-center gap-4 border-l-4 border-l-brand p-4`}>
-            <span className="grid size-9 place-items-center rounded-xl bg-brand-soft text-brand-strong">
-              <Signpost size={20} aria-hidden />
-            </span>
-            <div className="min-w-0 flex-1">
-              <p className="text-xs font-medium tracking-wide text-brand-strong uppercase">Nächster Schritt</p>
-              <p className="font-medium">{step.title}</p>
-              <p className="text-sm text-muted">{step.text}</p>
-            </div>
-            {"href" in step && step.href && (
-              <Link href={step.href} className={buttonSecondary}>
-                {step.cta}
-              </Link>
-            )}
-          </div>
-        );
-      })()}
-
       {openJobs.length > 0 && (
         <div className={`${card} space-y-2 border-brand/30 bg-brand-soft/40 p-4`}>
           {openJobs.map((j) => (
@@ -262,7 +219,7 @@ export default async function LeadPage({ params }: PageProps<"/leads/[id]">) {
               )}
             </div>
             {!draft ? (
-              <p className="text-sm text-muted">Noch kein Entwurf. «Entwurf erstellen» baut in ca. 3–4 Minuten eine eigene Vorschau-Website mit den echten Fotos der Firma.</p>
+              <p className="text-sm text-muted">Noch kein Entwurf</p>
             ) : (
               <div className="space-y-4">
                 <div className="grid grid-cols-[1fr_auto] items-start gap-3">
@@ -306,7 +263,7 @@ export default async function LeadPage({ params }: PageProps<"/leads/[id]">) {
                       </button>
                     </form>
                   ))}
-                  <span className="text-xs text-muted">Ihre Markierung: Freigeben = gut genug zum Verschicken. Gefällt er nicht: «Entwurf neu erstellen».</span>
+                  <InfoTip>Nur Ihre Markierung: Freigeben = gut genug zum Verschicken. Gefällt er nicht, oben «Entwurf neu erstellen».</InfoTip>
                 </div>
               </div>
             )}
@@ -319,12 +276,15 @@ export default async function LeadPage({ params }: PageProps<"/leads/[id]">) {
               {analysis && <span className="text-xs text-muted">{formatDate(analysis.created_at)}</span>}
             </div>
             {!analysis ? (
-              <p className="text-sm text-muted">Noch nicht analysiert. «Website analysieren» bewertet Design, Handy-Darstellung, Tempo und Google-Auffindbarkeit.</p>
+              <p className="text-sm text-muted">Noch nicht analysiert</p>
             ) : (
               <div className="space-y-5">
                 <div className="flex flex-wrap items-center gap-6">
                   <div>
-                    <p className="text-xs text-muted" title="Gesamtnote der bestehenden Website. Unter 55 = Potenzial hoch">Note</p>
+                    <p className="flex items-center gap-1 text-xs text-muted">
+                      Note
+                      <InfoTip align="left">Gesamtnote der bestehenden Website. Unter 55 = Potenzial hoch, unter 75 = mittel.</InfoTip>
+                    </p>
                     <p className="text-3xl font-semibold tabular-nums">{analysis.score ?? "–"}<span className="text-base text-muted">/100</span></p>
                   </div>
                   {analysis.status === "ok" && (
@@ -375,9 +335,9 @@ export default async function LeadPage({ params }: PageProps<"/leads/[id]">) {
 
           {/* Outreach und Antworten */}
           <section className={`${card} p-5`} aria-labelledby="outreach">
-            <h2 id="outreach" className="mb-3 text-sm font-semibold">E-Mails und Antworten</h2>
+            <h2 id="outreach" className="mb-3 text-sm font-semibold">E-Mails</h2>
             {!outreach?.length ? (
-              <p className="text-sm text-muted">Noch keiner Kampagne zugeordnet. Rechts unter «Zu Kampagne hinzufügen» anschreiben.</p>
+              <p className="text-sm text-muted">Noch nicht angeschrieben</p>
             ) : (
               <ul className="space-y-3">
                 {outreach.map((o) => {
@@ -474,14 +434,25 @@ export default async function LeadPage({ params }: PageProps<"/leads/[id]">) {
 
         <aside className="space-y-6">
           <section className={`${card} p-5`} aria-labelledby="kampagne">
-            <h2 id="kampagne" className="text-sm font-semibold">Zu Kampagne hinzufügen</h2>
-            <p className="mt-1 mb-3 text-xs text-muted">Die Firma erhält eine persönliche Mail mit dem Link zu ihrem Entwurf.</p>
+            <h2 id="kampagne" className="mb-3 flex items-center gap-1.5 text-sm font-semibold">
+              Zu Kampagne hinzufügen
+              <InfoTip>Die Firma erhält über Instantly eine persönliche Mail mit dem Link zu ihrem Entwurf.</InfoTip>
+            </h2>
             <AddToCampaign companyId={c.id} campaigns={campaigns ?? []} hasEmail={Boolean(c.email)} />
           </section>
 
           <section className={`${card} p-5`} aria-labelledby="status">
-            <h2 id="status" className="text-sm font-semibold">Status im Verkauf</h2>
-            <p className="mt-1 mb-3 text-xs text-muted">Wird bei Mails und Antworten automatisch angepasst. Hier können Sie ihn selbst ändern.</p>
+            <h2 id="status" className="mb-3 flex items-center gap-1.5 text-sm font-semibold">
+              Status
+              <InfoTip align="right" wide>
+                <span className="block">Wird bei Mails und Antworten automatisch angepasst.</span>
+                {LEAD_STATUSES.map((st) => (
+                  <span key={st.id} className="mt-1 block">
+                    <strong>{st.label}</strong>: {STATUS_HELP[st.id]}
+                  </span>
+                ))}
+              </InfoTip>
+            </h2>
             <div className="grid gap-1.5">
               {LEAD_STATUSES.map((st) => {
                 const active = st.id === c.status;
@@ -497,10 +468,7 @@ export default async function LeadPage({ params }: PageProps<"/leads/[id]">) {
                         active ? "border-brand bg-brand-soft font-medium text-brand-strong" : "border-line text-ink hover:bg-bg"
                       }`}
                     >
-                      <span className="flex flex-col items-start text-left">
-                        {st.label}
-                        <span className={`text-xs ${active ? "text-brand-strong/80" : "text-muted"}`}>{STATUS_HELP[st.id]}</span>
-                      </span>
+                      {st.label}
                       {active && <span className="text-xs">Aktuell</span>}
                     </button>
                   </form>

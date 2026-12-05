@@ -2,12 +2,13 @@
 
 import { useState, useTransition } from "react";
 import Link from "next/link";
-import { ArrowSquareOut, ChartBar, CursorClick, MagicWand, PaperPlaneTilt, X } from "@phosphor-icons/react";
+import { ArrowSquareOut, ChartBar, MagicWand, PaperPlaneTilt, X } from "@phosphor-icons/react";
 import { addToCampaign, queueForLeads, type ActionResult } from "@/app/pipeline-actions";
 import { leadStatusInfo, OUTREACH_STATUS, POTENTIAL } from "@/lib/leads";
 import { formatDate } from "@/lib/crm";
 import { Badge } from "./badge";
 import { buttonPrimary, buttonSecondary, card, input } from "./ui";
+import { InfoTip } from "./page-header";
 
 export type LeadRow = {
   id: string;
@@ -55,12 +56,6 @@ export function LeadsTable({ rows, campaigns }: { rows: LeadRow[]; campaigns: { 
 
   return (
     <div className="space-y-3">
-      {selected.size === 0 && (
-        <p className="flex items-center gap-2 text-sm text-muted">
-          <CursorClick size={16} aria-hidden />
-          Kästchen anklicken, um Leads auszuwählen: dann können Sie sie analysieren, Entwürfe erstellen oder einer Kampagne hinzufügen.
-        </p>
-      )}
       {selected.size > 0 && (
         <div className={`${card} sticky top-28 z-10 space-y-3 md:top-16 border-brand/40 p-3 shadow-sm`}>
           <div className="flex flex-wrap items-center gap-2">
@@ -98,7 +93,6 @@ export function LeadsTable({ rows, campaigns }: { rows: LeadRow[]; campaigns: { 
           </div>
           {panel === "analyse" && (
             <div className="flex flex-wrap items-end gap-3 border-t border-line pt-3">
-              <p className="w-full text-sm text-muted">Die Analyse dauert ca. 20 Sekunden pro Firma. Bei schwachen Websites kann gleich ein Entwurf folgen.</p>
               <label className="flex flex-col gap-1 text-sm">
                 <span className="font-medium">Danach automatisch Entwurf erstellen</span>
                 <select value={thenDraft} onChange={(e) => setThenDraft(e.target.value)} className={`${input} w-64`}>
@@ -114,14 +108,8 @@ export function LeadsTable({ rows, campaigns }: { rows: LeadRow[]; campaigns: { 
           )}
           {panel === "kampagne" && (
             <div className="flex flex-wrap items-end gap-3 border-t border-line pt-3">
-              <p className="w-full text-sm text-muted">
-                Für jeden Lead wird eine persönliche Einleitung geschrieben und an Instantly übertragen. Gesendet wird erst, wenn die Kampagne aktiv ist.
-                Mit «Testlauf» geht die Mail stattdessen an Ihre eigene Adresse.
-              </p>
               {campaigns.length === 0 ? (
-                <p className="text-sm text-muted">
-                  Sie haben noch keine Kampagne. <Link href="/kampagnen" className="text-brand hover:underline">Zuerst eine Kampagne anlegen</Link>, dann hier Leads hinzufügen.
-                </p>
+                <Link href="/kampagnen" className={buttonSecondary}>Zuerst Kampagne anlegen</Link>
               ) : (
                 <>
                   <label className="flex flex-col gap-1 text-sm">
@@ -136,8 +124,9 @@ export function LeadsTable({ rows, campaigns }: { rows: LeadRow[]; campaigns: { 
                     </select>
                   </label>
                   <label className="flex flex-col gap-1 text-sm">
-                    <span className="font-medium">
-                      Testlauf an <span className="font-normal text-muted">(optional, statt an die Firma)</span>
+                    <span className="flex items-center gap-1.5 font-medium">
+                      Testlauf an <span className="font-normal text-muted">(optional)</span>
+                      <InfoTip>Die Mail geht an diese Adresse statt an die Firma. So sehen Sie genau, was ankommt. Gesendet wird erst, wenn die Kampagne läuft.</InfoTip>
                     </span>
                     <input type="email" value={testEmail} onChange={(e) => setTestEmail(e.target.value)} placeholder="ihre@adresse.ch" className={`${input} w-64`} />
                   </label>
@@ -177,7 +166,12 @@ export function LeadsTable({ rows, campaigns }: { rows: LeadRow[]; campaigns: { 
               </th>
               <th scope="col" className="px-3 py-3 font-medium">Firma</th>
               <th scope="col" className="px-3 py-3 font-medium" title="Bestehende Website der Firma">Website</th>
-              <th scope="col" className="px-3 py-3 font-medium" title="Note der bestehenden Website (0–100) und Potenzial: Hoch = Website schwach, gute Verkaufschance">Bewertung</th>
+              <th scope="col" className="px-3 py-3 font-medium">
+                <span className="flex items-center gap-1">
+                  Bewertung
+                  <InfoTip>Note der bestehenden Website (0–100) und Potenzial. Hoch = Website schwach, gute Verkaufschance.</InfoTip>
+                </span>
+              </th>
               <th scope="col" className="px-3 py-3 font-medium" title="Von uns erstellte Vorschau-Website">Entwurf</th>
               <th scope="col" className="px-3 py-3 font-medium" title="Wo der Lead im Verkauf steht. Ändern Sie ihn beim Lead.">Status</th>
               <th scope="col" className="px-3 py-3 font-medium" title="Stand der E-Mail-Kampagne für diesen Lead">Mail</th>
@@ -200,7 +194,7 @@ export function LeadsTable({ rows, campaigns }: { rows: LeadRow[]; campaigns: { 
                     </Link>
                     <p className="text-muted">{[r.branche, r.ort].filter(Boolean).join(" · ") || " "}</p>
                   </td>
-                  <td className="px-3 py-3 text-muted">{r.domain ?? <span className="text-amber-700">Keine</span>}</td>
+                  <td className="px-3 py-3 text-muted">{r.domain ?? <span className="text-amber-700">keine</span>}</td>
                   <td className="px-3 py-3">
                     {r.analyzed_at ? (
                       <span className="flex items-center gap-2">
@@ -208,7 +202,7 @@ export function LeadsTable({ rows, campaigns }: { rows: LeadRow[]; campaigns: { 
                         {p && <Badge label={p.label} tone={p.tone} />}
                       </span>
                     ) : (
-                      <span className="text-muted">nicht analysiert</span>
+                      <span className="text-muted">–</span>
                     )}
                   </td>
                   <td className="px-3 py-3">
@@ -217,7 +211,7 @@ export function LeadsTable({ rows, campaigns }: { rows: LeadRow[]; campaigns: { 
                         Ansehen <ArrowSquareOut size={14} aria-hidden />
                       </a>
                     ) : (
-                      <span className="text-muted">noch keiner</span>
+                      <span className="text-muted">–</span>
                     )}
                   </td>
                   <td className="px-3 py-3"><Badge label={s.label} tone={s.tone} /></td>

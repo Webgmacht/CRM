@@ -14,9 +14,9 @@ export function AddToCampaign({ companyId, campaigns, hasEmail }: { companyId: s
 
   if (!campaigns.length) {
     return (
-      <p className="text-sm text-muted">
-        Noch keine Kampagne in Instantly. <Link href="/kampagnen" className="text-brand hover:underline">Kampagne anlegen</Link>
-      </p>
+      <Link href="/kampagnen" className="text-sm text-brand hover:underline">
+        Kampagne anlegen
+      </Link>
     );
   }
 

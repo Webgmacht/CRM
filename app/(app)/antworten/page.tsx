@@ -8,7 +8,7 @@ import { REPLY_CATEGORIES } from "@/lib/leads";
 import { Badge } from "@/components/badge";
 import { AutoRefresh } from "@/components/auto-refresh";
 import { buttonSecondary, card, input } from "@/components/ui";
-import { PageHeader } from "@/components/page-header";
+import { InfoTip, PageHeader } from "@/components/page-header";
 
 export const metadata: Metadata = { title: "Antworten" };
 
@@ -73,17 +73,10 @@ export default async function AntwortenPage({ searchParams }: PageProps<"/antwor
       <AutoRefresh active={syncing || autoBusy || pendingSuggestions.size > 0} />
       <PageHeader
         title="Antworten"
-        stepsOpen={replies.length === 0 && offen}
-        intro="Antworten der Firmen auf Ihre Kampagnen-Mails. Sie werden alle 5 Minuten aus Instantly geholt und automatisch eingeordnet."
-        steps={[
-          <><strong className="text-ink">Interessiert</strong> zuerst bearbeiten: am besten anrufen, solange das Interesse frisch ist.</>,
-          <>Mit «Antwortvorschlag» schreibt Claude einen Entwurf, den Sie in Instantly (Unibox) senden. Oder Sie schalten den Antwort-Agent ein.</>,
-          <>Stimmt die Einordnung nicht, ändern Sie die Kategorie und klicken «Speichern».</>,
-          <>Erledigte Antworten mit «Erledigt» abhaken: Sie verschwinden aus der Liste der offenen.</>,
-        ]}
+        info="Antworten auf Ihre Kampagnen-Mails, alle 5 Minuten aus Instantly geholt und automatisch eingeordnet. «Antwortvorschlag» schreibt einen Entwurf, den Sie in der Instantly-Unibox senden."
         actions={
           <form action={syncInstantlyNow}>
-            <button type="submit" className={buttonSecondary} disabled={syncing} title="Holt sofort neue Antworten aus Instantly, statt auf den 5-Minuten-Abgleich zu warten">
+            <button type="submit" className={buttonSecondary} disabled={syncing} title="Neue Antworten sofort aus Instantly holen">
               <ArrowsClockwise size={16} aria-hidden /> {syncing ? "Gleicht ab..." : "Jetzt abgleichen"}
             </button>
           </form>
@@ -95,14 +88,16 @@ export default async function AntwortenPage({ searchParams }: PageProps<"/antwor
           <Robot size={22} aria-hidden />
         </div>
         <div className="min-w-0 flex-1">
-          <p className="font-medium">
-            Antwort-Agent {autoOn ? <span className="text-emerald-700">ist eingeschaltet</span> : <span className="text-muted">ist ausgeschaltet</span>}
+          <p className="flex items-center gap-1.5 font-medium">
+            Antwort-Agent
+            <span className={`text-sm font-normal ${autoOn ? "text-emerald-700" : "text-muted"}`}>{autoOn ? "an" : "aus"}</span>
+            <InfoTip wide>
+              Beantwortet neue Mails selbständig über Instantly: Fragen zu Paketen, Preisen und Ablauf, Interesse, «später». Bei Abmeldungen, Absagen und
+              Abwesenheitsnotizen schreibt er nie. Heikles (Beschwerden, Rabatte, Verträge, Unsicherheit) übergibt er Ihnen mit Vorschlag. Höchstens 3 automatische
+              Antworten pro Verlauf.
+            </InfoTip>
           </p>
-          <p className="text-sm text-muted">
-            Beantwortet neue Mails selbständig über Instantly: Fragen zu Paketen, Preisen und Ablauf, Interesse, &laquo;später&raquo;. Bei Abmeldungen,
-            Absagen und Abwesenheitsnotizen schreibt er nie. Heikles (Beschwerden, Rabatte, Verträge, Unsicherheit) übergibt er Ihnen mit Vorschlag.
-            Höchstens 3 automatische Antworten pro Verlauf.
-          </p>
+
         </div>
         <form action={setAutoReply}>
           <input type="hidden" name="enabled" value={autoOn ? "false" : "true"} />
@@ -134,8 +129,7 @@ export default async function AntwortenPage({ searchParams }: PageProps<"/antwor
 
       {replies.length === 0 ? (
         <div className={`${card} px-5 py-14 text-center text-sm text-muted`}>
-          {offen ? "Keine offenen Antworten. " : "Noch keine Antworten. "}
-          Sobald eine Firma auf eine Kampagnen-Mail antwortet, erscheint sie hier.
+          {offen ? "Keine offenen Antworten" : "Noch keine Antworten"}
         </div>
       ) : (
         <ul className="space-y-4">
@@ -168,7 +162,7 @@ export default async function AntwortenPage({ searchParams }: PageProps<"/antwor
                 )}
                 {r.suggestion && (
                   <div className="space-y-1">
-                    <p className="text-xs font-medium text-muted">Antwortvorschlag (in Instantly Unibox kopieren und senden)</p>
+                    <p className="text-xs font-medium text-muted">Antwortvorschlag</p>
                     <textarea readOnly defaultValue={r.suggestion} rows={8} className={`${input} font-sans`} />
                   </div>
                 )}

@@ -4,7 +4,7 @@ import { ArrowRight, ChatsCircle, CheckCircle, MagicWand, MagnifyingGlass, Paper
 import { getPageClient } from "@/lib/auth";
 import { PACKAGES, STATUSES, formatChf, formatDate, type ContactRequest } from "@/lib/crm";
 import { StatusBadge } from "@/components/status-badge";
-import { PageHeader } from "@/components/page-header";
+import { InfoTip, PageHeader } from "@/components/page-header";
 import { buttonPrimary, buttonSecondary, card } from "@/components/ui";
 import { WORKER_ONLINE_MS } from "@/lib/leads";
 
@@ -39,7 +39,7 @@ export default async function OverviewPage() {
     {
       icon: MagnifyingGlass,
       title: "Leads finden",
-      text: "Branche und Kantone wählen: Agents suchen passende Firmen im Web. Oder eine Liste als CSV importieren.",
+      text: "Agents suchen Firmen einer Branche in den gewählten Kantonen. Oder Sie importieren eine Liste als CSV.",
       metric: `${leads} Leads`,
       done: leads > 0,
       cta: { href: "/agents", label: "Lead-Suche starten" },
@@ -47,7 +47,7 @@ export default async function OverviewPage() {
     {
       icon: MagicWand,
       title: "Analysieren und Entwurf",
-      text: "Leads auswählen: Die bestehende Website wird bewertet, und für jede Firma entsteht ein individueller Website-Entwurf.",
+      text: "Die bestehende Website wird bewertet; für interessante Firmen entsteht ein eigener Website-Entwurf mit ihren Fotos.",
       metric: `${analysiert} analysiert · ${entwuerfe} Entwürfe`,
       done: entwuerfe > 0,
       cta: { href: leads ? "/leads?entwurf=nein" : "/leads", label: "Leads auswählen" },
@@ -55,7 +55,7 @@ export default async function OverviewPage() {
     {
       icon: PaperPlaneTilt,
       title: "Kampagne senden",
-      text: "Leads mit Entwurf einer Kampagne hinzufügen. Jede Firma bekommt eine persönliche Mail mit dem Link zu ihrem Entwurf.",
+      text: "Jede Firma bekommt über Instantly eine persönliche Mail mit dem Link zu ihrem Entwurf.",
       metric: `${outreach} in Kampagnen`,
       done: outreach > 0,
       cta: { href: "/kampagnen", label: "Zu den Kampagnen" },
@@ -63,7 +63,7 @@ export default async function OverviewPage() {
     {
       icon: ChatsCircle,
       title: "Antworten bearbeiten",
-      text: "Antworten werden automatisch eingeordnet. Interessierte anrufen, oder den Antwort-Agent antworten lassen.",
+      text: "Antworten werden automatisch eingeordnet. Interessierte anrufen oder den Antwort-Agent antworten lassen.",
       metric: `${antworten} offen · ${interessiert} interessiert`,
       done: outreach > 0 && antworten === 0,
       cta: { href: "/antworten", label: "Antworten ansehen" },
@@ -98,11 +98,10 @@ export default async function OverviewPage() {
     <div className="space-y-8">
       <PageHeader
         title="Übersicht"
-        intro="So gewinnen Sie neue Kunden: vier Schritte von der Lead-Suche bis zur Antwort. Der hervorgehobene Schritt ist Ihr nächster."
         actions={
           <Link
             href="/agents"
-            title="Der Worker ist das Programm auf Ihrem Mac, das Suchen, Analysen und Entwürfe ausführt."
+            title="Worker = Programm auf Ihrem Mac, das Suchen, Analysen und Entwürfe ausführt"
             className="inline-flex items-center gap-2 rounded-full bg-surface px-3 py-1.5 text-sm ring-1 ring-line hover:bg-bg"
           >
             <span className={`size-2 rounded-full ${online ? "bg-emerald-500" : "bg-rose-500"}`} aria-hidden />
@@ -129,9 +128,11 @@ export default async function OverviewPage() {
                 </span>
                 <span className="text-xs font-medium text-muted">Schritt {i + 1}</span>
               </div>
-              <h2 className="mt-3 font-semibold">{st.title}</h2>
-              <p className="mt-1 flex-1 text-sm text-muted">{st.text}</p>
-              <p className="mt-3 text-sm font-medium tabular-nums">{st.metric}</p>
+              <h2 className="mt-3 flex items-center gap-1.5 font-semibold">
+                {st.title}
+                <InfoTip>{st.text}</InfoTip>
+              </h2>
+              <p className="mt-1 flex-1 text-sm text-muted tabular-nums">{st.metric}</p>
               <Link href={st.cta.href} className={`mt-4 justify-center ${isNext ? buttonPrimary : buttonSecondary}`}>
                 {st.cta.label} <ArrowRight size={14} weight="bold" aria-hidden />
               </Link>
@@ -140,10 +141,10 @@ export default async function OverviewPage() {
         })}
       </ol>
 
-      <div className="border-t border-line pt-8">
-        <h2 className="text-lg font-semibold tracking-tight">Anfragen über webgmacht.ch</h2>
-        <p className="mt-1 text-sm text-muted">Firmen, die selbst das Kontaktformular auf Ihrer Website ausgefüllt haben. Wert = gewähltes Paket.</p>
-      </div>
+      <h2 className="flex items-center gap-1.5 border-t border-line pt-8 text-lg font-semibold tracking-tight">
+        Anfragen über webgmacht.ch
+        <InfoTip align="left">Firmen, die selbst das Kontaktformular auf webgmacht.ch ausgefüllt haben. Beträge = gewähltes Paket.</InfoTip>
+      </h2>
       <section aria-label="Kennzahlen" className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         {stats.map((s) => (
           <Link key={s.label} href={s.href} className={`${card} p-5 transition hover:border-brand/40`}>
@@ -201,7 +202,7 @@ export default async function OverviewPage() {
         </div>
         {rows.length === 0 ? (
           <p className="px-5 py-10 text-center text-sm text-muted">
-            Noch keine Anfragen. Sobald jemand das Kontaktformular ausfüllt, erscheint die Anfrage hier.
+            Noch keine Anfragen
           </p>
         ) : (
           <ul className="divide-y divide-line">

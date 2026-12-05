@@ -9,6 +9,7 @@ import { JOB_STATUSES, OUTREACH_STATUS, campaignTone, type Campaign } from "@/li
 import { Badge } from "@/components/badge";
 import { AutoRefresh } from "@/components/auto-refresh";
 import { buttonPrimary, buttonSecondary, card } from "@/components/ui";
+import { InfoTip } from "@/components/page-header";
 
 export const metadata: Metadata = { title: "Kampagne" };
 
@@ -63,17 +64,10 @@ export default async function KampagnePage({ params }: PageProps<"/kampagnen/[id
       {(() => {
         const n = outreach?.length ?? 0;
         const checklist = [
-          { ok: Boolean(c.instantly_id), text: c.instantly_id ? "In Instantly angelegt" : "Wird in Instantly angelegt..." },
-          {
-            ok: n > 0,
-            text: n > 0 ? `${n} Leads in der Kampagne` : (
-              <>
-                Leads hinzufügen: unter <Link href="/leads?entwurf=ja" className="text-brand hover:underline">Leads</Link> auswählen und «Zu Kampagne»
-              </>
-            ),
-          },
-          { ok: c.status === "aktiv" || c.status === "abgeschlossen", text: c.status === "aktiv" ? "Läuft: Mails werden verschickt" : "Starten, damit Mails verschickt werden" },
-          { ok: Number(c.stats?.antworten ?? 0) > 0, text: <>Antworten erscheinen unter <Link href="/antworten" className="text-brand hover:underline">Antworten</Link></> },
+          { ok: Boolean(c.instantly_id), text: c.instantly_id ? "Angelegt" : "Wird angelegt..." },
+          { ok: n > 0, text: n > 0 ? `${n} Leads` : <Link href="/leads?entwurf=ja" className="text-brand hover:underline">Leads hinzufügen</Link> },
+          { ok: c.status === "aktiv" || c.status === "abgeschlossen", text: c.status === "aktiv" ? "Läuft" : "Gestartet" },
+          { ok: Number(c.stats?.antworten ?? 0) > 0, text: <Link href="/antworten" className="hover:underline">Antworten</Link> },
         ];
         return (
           <ol className={`${card} grid gap-3 p-4 text-sm sm:grid-cols-2 lg:grid-cols-4`} aria-label="Fortschritt">
@@ -91,9 +85,7 @@ export default async function KampagnePage({ params }: PageProps<"/kampagnen/[id
         {c.status === "aktiv" ? action("pause", "Pausieren", Pause) : action("activate", "Starten", Play, true)}
         {action("sync", "Jetzt abgleichen", ArrowsClockwise)}
         {(outreach ?? []).some((o) => o.status === "vorbereitet") && action("push", "Vorbereitete übertragen", ArrowsClockwise)}
-        <span className="text-xs text-muted">
-          {c.status === "aktiv" ? "Pausieren stoppt den Versand sofort, Fortsetzen jederzeit möglich." : "Starten schickt die Mails nach Zeitplan (Mo–Fr, 8–17 Uhr)."} «Abgleichen» holt den neuesten Stand aus Instantly.
-        </span>
+        <InfoTip>Starten verschickt die Mails nach Zeitplan (Mo–Fr, 8–17 Uhr). Pausieren stoppt den Versand sofort. «Abgleichen» holt den neuesten Stand aus Instantly.</InfoTip>
       </div>
 
       {(jobs ?? []).length > 0 && (
@@ -122,7 +114,9 @@ export default async function KampagnePage({ params }: PageProps<"/kampagnen/[id
         <section className={`${card} overflow-x-auto`} aria-labelledby="empfaenger">
           <h2 id="empfaenger" className="border-b border-line px-5 py-4 text-sm font-semibold">Empfänger ({outreach?.length ?? 0})</h2>
           {!outreach?.length ? (
-            <p className="px-5 py-8 text-sm text-muted">Noch keine Leads. Wählen Sie in der Leads-Liste Leads aus und klicken Sie «Zu Kampagne».</p>
+            <p className="px-5 py-8 text-sm text-muted">
+              Noch keine Leads · <Link href="/leads?entwurf=ja" className="text-brand hover:underline">Leads hinzufügen</Link>
+            </p>
           ) : (
             <table className="w-full text-left text-sm">
               <tbody className="divide-y divide-line">

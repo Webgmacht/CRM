@@ -17,14 +17,7 @@ export default async function ImportPage() {
       </Link>
       <PageHeader
         title="CSV importieren"
-        intro="Eine bestehende Liste von Firmen (z.B. aus Excel) als Leads übernehmen."
-        stepsOpen
-        steps={[
-          <>In Excel oder Numbers «Speichern unter» → <strong className="text-ink">CSV</strong>. Pro Zeile eine Firma, erste Zeile mit Spaltennamen.</>,
-          <>Datei unten auswählen. Die Spalten werden automatisch zugeordnet; prüfen Sie die Zuordnung kurz.</>,
-          <>Nur «Firma» ist Pflicht. Website und E-Mail sind wichtig für Analyse und Mails.</>,
-          <>Importieren. Firmen, die schon im CRM sind, werden automatisch übersprungen.</>,
-        ]}
+        info="Liste aus Excel oder Numbers als CSV speichern (eine Firma pro Zeile, erste Zeile mit Spaltennamen). Spalten werden automatisch zugeordnet, nur «Firma» ist Pflicht. Bereits vorhandene Firmen werden übersprungen."
       />
       <CsvImport />
     </div>

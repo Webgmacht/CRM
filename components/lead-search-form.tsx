@@ -5,6 +5,7 @@ import { MagnifyingGlass } from "@phosphor-icons/react";
 import { startLeadSearch } from "@/app/leads-actions";
 import { BRANCHEN, KANTONE } from "@/lib/leads";
 import { buttonPrimary, input } from "./ui";
+import { InfoTip } from "./page-header";
 
 export function LeadSearchForm() {
   const [state, action, pending] = useActionState(startLeadSearch, undefined);
@@ -37,15 +38,13 @@ export function LeadSearchForm() {
         </label>
         <label className="flex flex-col gap-1.5">
           <span className="text-sm font-medium">
-            Ort oder Region <span className="font-normal text-muted">(optional, sonst ganze Kantone)</span>
+            Ort oder Region <span className="font-normal text-muted">(optional)</span>
           </span>
           <input name="ort" maxLength={120} placeholder="z.B. Winterthur, Seeland" className={input} />
         </label>
       </div>
       <fieldset className="space-y-2">
-        <legend className="text-sm font-medium">
-          Kantone <span className="font-normal text-muted">(einer oder mehrere)</span>
-        </legend>
+        <legend className="text-sm font-medium">Kantone</legend>
         <div className="flex flex-wrap gap-1.5">
           {KANTONE.map(([code, name]) => (
             <label key={code} title={name} className="cursor-pointer">
@@ -59,10 +58,12 @@ export function LeadSearchForm() {
           ))}
         </div>
       </fieldset>
-      <p className="-mt-1 text-xs text-muted">Ein Agent findet ca. 20 Firmen in rund 3 Minuten; bis zu 3 Agents arbeiten gleichzeitig. 100 Leads dauern also etwa 10 Minuten.</p>
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-[10rem_1fr] sm:items-end">
         <label className="flex flex-col gap-1.5">
-          <span className="text-sm font-medium">Anzahl Leads</span>
+          <span className="flex items-center gap-1.5 text-sm font-medium">
+            Anzahl Leads
+            <InfoTip>Ein Agent findet ca. 20 Firmen in rund 3 Minuten, bis zu 3 arbeiten gleichzeitig. 100 Leads dauern etwa 10 Minuten.</InfoTip>
+          </span>
           <input
             name="anzahl"
             type="number"
@@ -75,7 +76,8 @@ export function LeadSearchForm() {
           />
         </label>
         <div className="flex flex-col gap-2 pb-2 text-sm">
-          <label className="flex items-center gap-2">
+          <div className="flex items-center gap-2">
+            <label className="flex items-center gap-2">
             <input
               name="unbegrenzt"
               type="checkbox"
@@ -83,21 +85,23 @@ export function LeadSearchForm() {
               onChange={(e) => setUnbegrenzt(e.target.checked)}
               className="size-4 accent-[var(--brand)]"
             />
-            Unbegrenzt: sucht weiter, bis Sie stoppen oder die Region ausgeschöpft ist (z.B. über Nacht)
-          </label>
+            Unbegrenzt
+            </label>
+            <InfoTip>Sucht weiter, bis Sie in der Auftragsliste «Stoppen» klicken oder die Region ausgeschöpft ist. Ideal über Nacht. Gefundene Leads bleiben beim Stoppen erhalten.</InfoTip>
+          </div>
           <label className="flex items-center gap-2">
             <input name="ohne_website" type="checkbox" className="size-4 accent-[var(--brand)]" />
-            Bevorzugt Firmen ohne Website oder mit veralteter Website
+            Firmen ohne gute Website bevorzugen
           </label>
         </div>
       </div>
       <label className="flex flex-col gap-1.5">
         <span className="text-sm font-medium">
-          Hinweise <span className="font-normal text-muted">(optional)</span>
+          Zusätzliche Vorgaben <span className="font-normal text-muted">(optional)</span>
         </span>
         <textarea
           name="hinweise"
-          rows={2}
+          rows={1}
           maxLength={1000}
           placeholder="z.B. nur Einzelunternehmen, keine Ketten, mit Inhaber-Namen"
           className={`${input} resize-y`}
@@ -109,8 +113,7 @@ export function LeadSearchForm() {
           {pending ? "Wird angelegt..." : "Lead-Suche starten"}
         </button>
         <p role="status" className={`text-sm ${state?.error ? "text-red-700" : "text-emerald-700"}`}>
-          {state?.error ??
-            (state?.ok ? "Auftrag angelegt. Der Worker startet ihn in wenigen Sekunden. Stoppen können Sie ihn unten in der Liste." : "")}
+          {state?.error ?? (state?.ok ? "Gestartet" : "")}
         </p>
       </div>
     </form>

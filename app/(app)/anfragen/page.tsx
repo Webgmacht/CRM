@@ -5,6 +5,7 @@ import { getPageClient } from "@/lib/auth";
 import { PACKAGES, STATUSES, formatDate, isStatus, type ContactRequest } from "@/lib/crm";
 import { StatusBadge } from "@/components/status-badge";
 import { buttonSecondary, card, input } from "@/components/ui";
+import { InfoTip } from "@/components/page-header";
 
 export const metadata: Metadata = { title: "Anfragen" };
 
@@ -46,8 +47,10 @@ export default async function AnfragenPage({ searchParams }: PageProps<"/anfrage
     <div className="space-y-6">
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-semibold tracking-tight">Anfragen</h1>
-          <p className="mt-1 max-w-3xl text-sm text-muted">Firmen, die selbst das Kontaktformular auf webgmacht.ch ausgefüllt haben (getrennt von den Leads der Akquise). Klicken Sie auf eine Anfrage, um Details zu sehen und den Stand von «Neu» bis «Gewonnen» nachzuführen.</p>
+          <h1 className="flex items-center gap-2 text-2xl font-semibold tracking-tight">
+            Anfragen
+            <InfoTip align="left" wide>Firmen, die selbst das Kontaktformular auf webgmacht.ch ausgefüllt haben, getrennt von den Leads der Akquise.</InfoTip>
+          </h1>
         </div>
         <form action="/anfragen" className="flex w-full gap-2 sm:w-auto">
           {status && <input type="hidden" name="status" value={status} />}
@@ -85,9 +88,6 @@ export default async function AnfragenPage({ searchParams }: PageProps<"/anfrage
       ) : rows.length === 0 ? (
         <div className={`${card} px-5 py-14 text-center`}>
           <p className="font-medium">Keine Anfragen gefunden</p>
-          <p className="mt-1 text-sm text-muted">
-            {q || status ? "Passen Sie Suche oder Filter an." : "Neue Anfragen aus dem Kontaktformular erscheinen hier."}
-          </p>
           {(q || status) && (
             <Link href="/anfragen" className={`${buttonSecondary} mt-4`}>
               Filter zurücksetzen

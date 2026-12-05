@@ -11,7 +11,7 @@ import { AutoRefresh } from "@/components/auto-refresh";
 import { LeadSearchForm } from "@/components/lead-search-form";
 import { PipelineForm } from "@/components/pipeline-form";
 import { buttonSecondary, card } from "@/components/ui";
-import { PageHeader } from "@/components/page-header";
+import { InfoTip, PageHeader } from "@/components/page-header";
 
 export const metadata: Metadata = { title: "Leads finden" };
 
@@ -92,14 +92,7 @@ export default async function AgentsPage() {
       <AutoRefresh active={busy} />
       <PageHeader
         title="Leads finden"
-        stepsOpen={jobs.length === 0}
-        intro="Lassen Sie KI-Agents passende Firmen im Web suchen und deren Websites automatisch bewerten. Alles läuft im Hintergrund auf Ihrem Mac, Sie können die Seite verlassen."
-        steps={[
-          <>Branche eingeben (Vorschläge erscheinen beim Tippen) und einen oder mehrere <strong className="text-ink">Kantone</strong> anklicken.</>,
-          <>Anzahl wählen oder <strong className="text-ink">Unbegrenzt</strong> für eine Suche über Nacht. Mit «Stoppen» beenden Sie sie jederzeit.</>,
-          <>Gefundene Firmen erscheinen laufend unter <Link href="/leads" className="text-brand hover:underline">Leads</Link>. Doppelte werden automatisch übersprungen.</>,
-          <>Mit «Analyse starten» werden die neuen Leads bewertet und bei schwacher Website gleich ein Entwurf erstellt.</>,
-        ]}
+        info="KI-Agents suchen passende Firmen im Web und bewerten deren Websites. Alles läuft im Hintergrund auf Ihrem Mac, Sie können die Seite verlassen."
         actions={
           <div
             className="flex items-center gap-2 text-sm"
@@ -109,12 +102,12 @@ export default async function AgentsPage() {
             {online ? (
               <span>Bereit{queued ? ` · ${queued} warten` : ""}</span>
             ) : (
-              <span className="text-muted">Worker offline{worker ? ` (zuletzt ${formatDate(worker.last_seen)})` : ""}: Aufträge warten, bis er wieder läuft.</span>
+              <span className="text-muted">Worker offline</span>
             )}
             <form action={restartWorker}>
               <button
                 type="submit"
-                title="Nur nötig, wenn etwas hängt: beendet den Worker, der Mac startet ihn sofort neu. Laufende Aufträge werden danach fortgesetzt."
+                title="Nur nötig, wenn etwas hängt. Laufende Aufträge werden danach fortgesetzt."
                 className={`${buttonSecondary} px-3 py-1`}
               >
                 <Power size={14} aria-hidden /> Neu starten
@@ -126,27 +119,21 @@ export default async function AgentsPage() {
 
       <div className="grid grid-cols-1 gap-6 xl:grid-cols-2">
         <section className={`${card} p-5`} aria-labelledby="suche">
-          <h2 id="suche" className="font-semibold">Neue Leads suchen</h2>
-          <p className="mt-1 mb-4 text-sm text-muted">Agents durchsuchen Branchenverzeichnisse, Karten und Websites und legen die Firmen mit Kontaktdaten als Leads an.</p>
+          <h2 id="suche" className="mb-4 flex items-center gap-1.5 font-semibold">
+            Neue Leads suchen
+            <InfoTip>Agents durchsuchen Branchenverzeichnisse, Karten und Websites und legen die Firmen mit Kontaktdaten an. Bereits vorhandene Firmen werden übersprungen.</InfoTip>
+          </h2>
           <LeadSearchForm />
         </section>
         <section className={`${card} space-y-4 p-5`} aria-labelledby="pipeline">
-          <div>
-            <h2 id="pipeline" className="font-semibold">Neue Leads automatisch analysieren</h2>
-            <p className="mt-1 text-sm text-muted">
-              Bewertet die Websites der noch nicht analysierten Leads (Design, Handy, Tempo, Google) und erstellt bei Bedarf gleich einen Entwurf.
-              Einzelne Leads wählen Sie stattdessen in der <Link href="/leads" className="text-brand hover:underline">Leads-Liste</Link> aus.
-            </p>
-          </div>
+          <h2 id="pipeline" className="flex items-center gap-1.5 font-semibold">
+            Neue Leads analysieren
+            <InfoTip>
+              Bewertet die Websites der noch nicht analysierten Leads (Design, Handy, Tempo, Google) und erstellt bei Bedarf gleich einen Entwurf. Einzelne Leads
+              wählen Sie in der Leads-Liste aus.
+            </InfoTip>
+          </h2>
           <PipelineForm open={openLeads ?? 0} />
-          <div className="rounded-xl bg-bg p-4 text-sm text-muted">
-            <p className="font-medium text-ink">Was bedeutet «Potenzial»?</p>
-            <p className="mt-1">
-              <strong className="text-rose-700">Hoch</strong>: keine oder schwache Website, gute Verkaufschance.{" "}
-              <strong className="text-amber-800">Mittel</strong>: Website mit deutlichen Mängeln.{" "}
-              <strong className="text-ink">Tief</strong>: Website ist schon gut.
-            </p>
-          </div>
         </section>
       </div>
 
@@ -168,14 +155,11 @@ export default async function AgentsPage() {
       )}
 
       <section aria-labelledby="auftraege" className={card}>
-        <div className="border-b border-line px-5 py-4">
-          <h2 id="auftraege" className="font-semibold">Aufträge</h2>
-          <p className="mt-0.5 text-sm text-muted">Alles, was die Agents gerade tun oder getan haben. Aktualisiert sich automatisch.</p>
-        </div>
+        <h2 id="auftraege" className="border-b border-line px-5 py-4 font-semibold">Aufträge</h2>
         {error ? (
           <p className="px-5 py-6 text-sm text-red-700">Aufträge konnten nicht geladen werden: {error.message}</p>
         ) : jobs.length === 0 ? (
-          <p className="px-5 py-10 text-center text-sm text-muted">Noch keine Aufträge. Starten Sie oben eine Lead-Suche.</p>
+          <p className="px-5 py-10 text-center text-sm text-muted">Noch keine Aufträge</p>
         ) : (
           <ul className="divide-y divide-line">
             {jobs.map((j) => {

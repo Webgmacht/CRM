@@ -5,7 +5,7 @@ import { getPageClient } from "@/lib/auth";
 import { LEAD_STATUSES, isLeadStatus } from "@/lib/leads";
 import { LeadsTable, type LeadRow } from "@/components/leads-table";
 import { buttonPrimary, buttonSecondary, input } from "@/components/ui";
-import { EmptyState, PageHeader } from "@/components/page-header";
+import { EmptyState, InfoTip, PageHeader } from "@/components/page-header";
 
 export const metadata: Metadata = { title: "Leads" };
 
@@ -69,14 +69,7 @@ export default async function LeadsPage({ searchParams }: PageProps<"/leads">) {
     <div className="space-y-6">
       <PageHeader
         title="Leads"
-        stepsOpen={total === 0}
-        intro="Alle gefundenen und importierten Firmen. Hier wählen Sie aus, welche analysiert, mit einem Entwurf versehen oder angeschrieben werden."
-        steps={[
-          <>Kästchen links anklicken, um einen oder mehrere Leads auszuwählen. Oben erscheinen dann die Aktionen.</>,
-          <><strong className="text-ink">Analysieren</strong> bewertet die bestehende Website und setzt das Potenzial (Hoch = gute Verkaufschance).</>,
-          <><strong className="text-ink">Entwürfe erstellen</strong> baut für jede Firma eine eigene Vorschau-Website mit ihren echten Fotos (ca. 3–4 Min.).</>,
-          <><strong className="text-ink">Zu Kampagne</strong> schickt den Leads eine persönliche Mail mit dem Link zu ihrem Entwurf.</>,
-        ]}
+        info="Alle gefundenen und importierten Firmen. Kästchen anklicken, um mehrere Leads zu analysieren, Entwürfe zu erstellen oder einer Kampagne hinzuzufügen."
         actions={
           <>
             <Link href="/leads/import" className={buttonSecondary}>
@@ -117,7 +110,10 @@ export default async function LeadsPage({ searchParams }: PageProps<"/leads">) {
           <input name="q" defaultValue={q} placeholder="Firma, Ort, Branche, E-Mail, Quelle" className={`${input} w-72`} />
         </label>
         <label className="flex flex-col gap-1 text-sm">
-          <span className="text-muted" title="Wie sehr die bestehende Website eine Erneuerung braucht. Hoch = gute Verkaufschance.">Potenzial</span>
+          <span className="flex items-center gap-1 text-muted">
+            Potenzial
+            <InfoTip align="left">Wie sehr die bestehende Website eine Erneuerung braucht. Hoch = keine oder schwache Website, gute Verkaufschance.</InfoTip>
+          </span>
           <select name="potenzial" defaultValue={potenzial ?? ""} className={`${input} w-40`}>
             <option value="">Alle</option>
             <option value="hoch">Hoch</option>
@@ -148,12 +144,11 @@ export default async function LeadsPage({ searchParams }: PageProps<"/leads">) {
         <p className="text-sm text-red-700">Leads konnten nicht geladen werden: {error.message}</p>
       ) : rows.length === 0 ? (
         filtered ? (
-          <EmptyState title="Keine Leads gefunden" text="Mit diesen Filtern gibt es keine Treffer. Passen Sie Suche oder Filter an." action={<Link href="/leads" className={buttonSecondary}>Filter zurücksetzen</Link>} />
+          <EmptyState title="Keine Treffer" action={<Link href="/leads" className={buttonSecondary}>Filter zurücksetzen</Link>} />
         ) : (
           <EmptyState
             icon={<MagnifyingGlass size={24} aria-hidden />}
             title="Noch keine Leads"
-            text="Lassen Sie Agents passende Firmen suchen, oder importieren Sie eine bestehende Liste als CSV-Datei."
             action={
               <>
                 <Link href="/agents" className={buttonPrimary}><Robot size={16} aria-hidden /> Lead-Suche starten</Link>
@@ -167,7 +162,7 @@ export default async function LeadsPage({ searchParams }: PageProps<"/leads">) {
           <LeadsTable rows={rows} campaigns={campaigns ?? []} />
           {(count ?? 0) > LIMIT && (
             <p className="text-sm text-muted">
-              Angezeigt werden die neuesten {LIMIT} von {count} Leads. Grenzen Sie die Liste mit Suche oder Filter ein.
+              {LIMIT} von {count} angezeigt
             </p>
           )}
         </>

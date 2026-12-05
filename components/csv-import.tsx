@@ -6,6 +6,7 @@ import { CheckCircle, FileCsv, UploadSimple, WarningCircle } from "@phosphor-ico
 import { importLeads } from "@/app/leads-actions";
 import { guessMapping, parseCsv } from "@/lib/csv";
 import { LEAD_FIELDS, type LeadField } from "@/lib/leads";
+import { InfoTip } from "./page-header";
 import { buttonPrimary, buttonSecondary, card, input } from "./ui";
 
 type Target = LeadField | "extra" | "skip";
@@ -106,7 +107,7 @@ export function CsvImport() {
         >
           <FileCsv size={40} className="text-brand" aria-hidden />
           <span className="font-medium">CSV-Datei hierher ziehen oder auswählen</span>
-          <span className="text-sm text-muted">Komma oder Semikolon getrennt, erste Zeile mit Spaltennamen. UTF-8 oder Excel-Export.</span>
+          <span className="text-sm text-muted">.csv-Datei</span>
           <input type="file" accept=".csv,.txt,text/csv" className="sr-only" onChange={(e) => load(e.target.files?.[0])} />
         </label>
         {readError && <p role="alert" className="text-sm text-red-700">{readError}</p>}
@@ -137,10 +138,10 @@ export function CsvImport() {
       </div>
 
       <section className={`${card} p-5`} aria-labelledby="zuordnung">
-        <h2 id="zuordnung" className="text-sm font-semibold">1. Spalten zuordnen</h2>
-        <p className="mt-1 mb-4 text-sm text-muted">
-          Erkannte Spalten sind vorausgewählt. Nicht zugeordnete Spalten werden als Zusatzfeld beim Lead gespeichert.
-        </p>
+        <h2 id="zuordnung" className="mb-4 flex items-center gap-1.5 text-sm font-semibold">
+          1. Spalten zuordnen
+          <InfoTip>Erkannte Spalten sind vorausgewählt. Nicht zugeordnete Spalten werden als Zusatzfeld beim Lead gespeichert.</InfoTip>
+        </h2>
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
           {parsed.headers.map((h, i) => (
             <label key={i} className="flex flex-col gap-1.5">
@@ -207,10 +208,10 @@ export function CsvImport() {
       </section>
 
       <section className={`${card} p-5`} aria-labelledby="import">
-        <h2 id="import" className="text-sm font-semibold">3. Importieren</h2>
-        <p className="mt-1 mb-4 text-sm text-muted">
-          Duplikate werden übersprungen: gleiche Website-Domain, oder ohne Website gleicher Firmenname am gleichen Ort.
-        </p>
+        <h2 id="import" className="mb-4 flex items-center gap-1.5 text-sm font-semibold">
+          3. Importieren
+          <InfoTip>Duplikate werden übersprungen: gleiche Website-Domain, oder ohne Website gleicher Firmenname am gleichen Ort.</InfoTip>
+        </h2>
 
         {progress && (
           <div className="mb-4 space-y-2">
