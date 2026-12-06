@@ -5,19 +5,29 @@ import { createCampaign } from "@/app/pipeline-actions";
 import { buttonPrimary, input } from "./ui";
 import { InfoTip } from "./page-header";
 
+// Grundvorlage (von Nico): digitaler Ablauf ohne Erstgespräch, Paketvorschlag per {{paketname}} / {{einmalpreis}}
 const BODY = `{{anrede}}
 
 {{personalisierung}}
 
-Wir haben uns erlaubt, einen unverbindlichen Entwurf für eine neue Website zu gestalten:
+Wir sind Webgmacht, ein Schweizer Unternehmen, das sich auf die KI-gestützte Erstellung von Websites für KMU spezialisiert hat.
+
+Für {{firma}} haben wir bereits einen unverbindlichen Entwurf erstellt.
+
+Hier können Sie sich die Vorschau anschauen:
 {{preview_url}}
 
-webgmacht.ch baut moderne Websites für KMU zum Fixpreis ab CHF 990, online in 48 Stunden.
+Gefällt Ihnen die Richtung? Für Ihren Entwurf schlagen wir das Paket {{paketname}} zum einmaligen Fixpreis von {{einmalpreis}} vor. In der Vorschau sehen Sie, welche Leistungen enthalten sind und ob für Hosting und Domain laufende Kosten anfallen. Wenn alles für Sie passt, können Sie uns direkt online beauftragen. Ihre bisherige Website bleibt bis zur Aufschaltung unverändert.
 
-Hätten Sie diese Woche 10 Minuten für ein kurzes Telefonat?
+Die neue Website funktioniert auch auf dem Smartphone. Die technischen Grundlagen dafür, dass Google Ihre Seiten finden kann, sind im Paket enthalten.
+
+Wir arbeiten mit KI-Unterstützung und setzen bewusst auf einen vollständig digitalen Ablauf, von der Vorschau bis zur Freigabe. Sie brauchen dafür kein Erstgespräch und keinen Anruf. Das spart auf beiden Seiten Aufwand und ermöglicht Pakete ab CHF 990.
+
+Wenn Sie Fragen oder Änderungswünsche haben, antworten Sie einfach auf diese E-Mail. Wenn Sie keine weiteren Nachrichten von uns möchten, genügt ebenfalls eine kurze Antwort.
 
 Freundliche Grüsse
-Ihr Team von webgmacht.ch`;
+Ihr Team von webgmacht.ch
+info@webgmacht.ch`;
 
 const FOLLOWUP = `{{anrede}}
 
@@ -55,7 +65,7 @@ export function CampaignForm() {
             <span className="block"><code>{"{{preview_url}}"}</code> Link zum Entwurf</span>
           </InfoTip>
         </span>
-        <textarea name="body" required rows={13} defaultValue={BODY} className={`${input} resize-y font-mono text-[13px]`} />
+        <textarea name="body" required rows={22} defaultValue={BODY} className={`${input} resize-y font-mono text-[13px]`} />
       </label>
       <label className="flex flex-col gap-1.5">
         <span className="text-sm font-medium">
