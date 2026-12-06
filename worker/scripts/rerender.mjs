@@ -3,11 +3,13 @@
  * Rendert die neuesten Entwürfe aller Leads mit dem aktuellen Template neu (ohne Claude) und veröffentlicht sie.
  * Nutzen: nach Verbesserungen am Template. Aufruf im Ordner worker: npm run rerender
  */
-import { existsSync, readdirSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { config, db, log } from "../lib/env.mjs";
-import { deployPreviews, ensurePreviewRoot } from "../lib/previews.mjs";
+import { deployPreviews, ensurePreviewRoot, previewUrl } from "../lib/previews.mjs";
 import { renderSite } from "../template/render.mjs";
+import { offerOverlay, withOffer } from "../template/offer.mjs";
+import { paketFor } from "../lib/pakete.mjs";
 
 const { data: drafts, error } = await db
   .from("website_drafts")
@@ -21,10 +23,17 @@ ensurePreviewRoot();
 for (const d of drafts) {
   if (seen.has(d.company_id)) continue;
   seen.add(d.company_id);
-  // Individuell gestaltete Entwürfe stammen nicht aus dem Template und bleiben unverändert
-  if (d.template === "individuell") continue;
   const dir = path.join(config.previewsDir, d.slug);
   if (!existsSync(dir)) continue;
+  const overlay = offerOverlay({ company: d.companies, paket: await paketFor(d.company_id), previewUrl: previewUrl(d.slug) });
+  // Individuell gestaltete Entwürfe stammen nicht aus dem Template: nur die webgmacht-Ebene austauschen
+  if (d.template === "individuell") {
+    const file = path.join(dir, "index.html");
+    if (!existsSync(file)) continue;
+    writeFileSync(file, withOffer(readFileSync(file, "utf8"), overlay));
+    count++;
+    continue;
+  }
   const files = existsSync(path.join(dir, "img")) ? readdirSync(path.join(dir, "img")).map((f) => `img/${f}`) : [];
   const has = (f) => (f && files.includes(f) ? f : null);
   const logo = files.find((f) => f.startsWith("img/logo.")) ?? null;
@@ -35,7 +44,7 @@ for (const d of drafts) {
     gallery: (ch.gallery ?? []).map(has).filter(Boolean),
     logo: logo && ch.logo_lesbar !== false ? logo : null,
   };
-  writeFileSync(path.join(dir, "index.html"), renderSite({ c: d.content, company: d.companies, img }));
+  writeFileSync(path.join(dir, "index.html"), withOffer(renderSite({ c: d.content, company: d.companies, img }), overlay));
   count++;
 }
 log(`${count} Entwürfe neu gerendert, veröffentliche...`);

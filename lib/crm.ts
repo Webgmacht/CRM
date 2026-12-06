@@ -29,6 +29,8 @@ export type ContactRequest = {
   message: string;
   status: Status;
   notes: string | null;
+  /** website = Popup auf webgmacht.ch, entwurf = Offertformular auf einem Entwurf */
+  source: string;
 };
 
 const chf = new Intl.NumberFormat("de-CH", { style: "currency", currency: "CHF", maximumFractionDigits: 0 });

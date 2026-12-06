@@ -1,4 +1,5 @@
 import { activity, config, db, log } from "../lib/env.mjs";
+import { paketFor } from "../lib/pakete.mjs";
 
 const BASE = "https://api.instantly.ai/api/v2";
 
@@ -153,26 +154,6 @@ export async function testCampaignFor(camp, email, progress) {
   return data;
 }
 
-// Pakete von webgmacht.ch (wie lib/crm.ts PACKAGES)
-const PAKETE = { starter: ["Starter", "CHF 990"], professional: ["Professional", "CHF 1'490"], premium: ["Premium", "CHF 1'990"] };
-
-/**
- * Paketvorschlag für {{paketname}} und {{einmalpreis}}: nach Umfang der bestehenden Website
- * (Menüpunkte laut letzter Analyse). Keine Website oder bis 3 Seiten: Starter, bis 5: Professional, sonst Premium.
- */
-async function paketFor(companyId) {
-  const { data } = await db
-    .from("website_analyses")
-    .select("status, content")
-    .eq("company_id", companyId)
-    .order("created_at", { ascending: false })
-    .limit(1)
-    .maybeSingle();
-  if (!data || data.status !== "ok") return PAKETE.starter;
-  const seiten = new Set((data.content?.nav ?? []).map((l) => { try { return new URL(l.href).pathname.replace(/\/$/, ""); } catch { return null; } }).filter(Boolean)).size;
-  return seiten > 5 ? PAKETE.premium : seiten > 3 ? PAKETE.professional : PAKETE.starter;
-}
-
 /** Überträgt vorbereitete Outreach-Einträge einer Kampagne nach Instantly. */
 export async function pushOutreach(campaignId, progress, { onlyIds } = {}) {
   const { data: camp } = await db.from("campaigns").select("*").eq("id", campaignId).maybeSingle();
@@ -186,7 +167,7 @@ export async function pushOutreach(campaignId, progress, { onlyIds } = {}) {
     const c = o.companies ?? {};
     const [first, ...rest] = String(c.kontaktperson ?? "").split(" ");
     try {
-      const [paketname, einmalpreis] = await paketFor(o.company_id);
+      const { name: paketname, preis: einmalpreis } = await paketFor(o.company_id);
       const res = await api("POST", "/leads", {
         campaign: camp.instantly_id,
         email: o.email,

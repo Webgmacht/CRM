@@ -4,12 +4,13 @@ import { MagnifyingGlass } from "@phosphor-icons/react/dist/ssr";
 import { getPageClient } from "@/lib/auth";
 import { PACKAGES, STATUSES, formatDate, isStatus, type ContactRequest } from "@/lib/crm";
 import { StatusBadge } from "@/components/status-badge";
+import { Badge } from "@/components/badge";
 import { buttonSecondary, card, input } from "@/components/ui";
 import { InfoTip } from "@/components/page-header";
 
 export const metadata: Metadata = { title: "Anfragen" };
 
-type Row = Pick<ContactRequest, "id" | "created_at" | "name" | "email" | "company" | "package" | "status">;
+type Row = Pick<ContactRequest, "id" | "created_at" | "name" | "email" | "company" | "package" | "status" | "source">;
 
 export default async function AnfragenPage({ searchParams }: PageProps<"/anfragen">) {
   const params = await searchParams;
@@ -25,7 +26,7 @@ export default async function AnfragenPage({ searchParams }: PageProps<"/anfrage
 
   let query = supabase
     .from("contact_requests")
-    .select("id, created_at, name, email, company, package, status")
+    .select("id, created_at, name, email, company, package, status, source")
     .order("created_at", { ascending: false })
     .limit(500);
   if (status) query = query.eq("status", status);
@@ -112,6 +113,7 @@ export default async function AnfragenPage({ searchParams }: PageProps<"/anfrage
                     <Link href={`/anfragen/${r.id}`} className="font-medium text-ink after:absolute after:inset-0">
                       {r.name}
                     </Link>
+                    {r.source === "entwurf" && <Badge label="Aus Entwurf" tone="ml-2 bg-blue-50 text-blue-700 ring-blue-200" />}
                     <p className="text-muted">{r.company ? `${r.company}, ${r.email}` : r.email}</p>
                   </td>
                   <td className="px-5 py-3.5 text-muted">{r.package ? PACKAGES[r.package]?.label : "Kein Paket"}</td>

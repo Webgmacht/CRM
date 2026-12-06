@@ -6,6 +6,8 @@ import { runClaude } from "../lib/claude.mjs";
 import { newContext, uploadImage } from "../lib/browser.mjs";
 import { deployPreviews, ensurePreviewRoot, previewUrl } from "../lib/previews.mjs";
 import { renderSite, STYLES } from "../template/render.mjs";
+import { offerOverlay, withOffer } from "../template/offer.mjs";
+import { paketFor } from "../lib/pakete.mjs";
 import { ICON_NAMES } from "../template/icons.mjs";
 import { analyzeCompany, pageImages } from "./analyze.mjs";
 
@@ -442,20 +444,13 @@ async function reviewShots(dir) {
   return { shots: out, overflow };
 }
 
-const BADGE = (company, agencyUrl) => `
-<style>.wgm-draft{position:fixed;left:50%;bottom:16px;transform:translateX(-50%);z-index:2147483000;display:flex;align-items:center;gap:.75rem;background:rgba(11,18,32,.92);color:#fff;padding:.55rem .6rem .55rem 1.1rem;border-radius:999px;font:500 13px/1.3 system-ui,-apple-system,sans-serif;box-shadow:0 18px 40px -16px rgba(0,0,0,.5);backdrop-filter:blur(8px);max-width:calc(100% - 24px)}
-.wgm-draft span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.wgm-draft a{background:#fff;color:#0b1220;text-decoration:none;font-weight:600;padding:.4rem .85rem;border-radius:999px;white-space:nowrap}
-.wgm-draft .s{display:none}@media(max-width:640px){.wgm-draft{bottom:10px;font-size:12px;padding:.4rem .45rem .4rem .9rem}.wgm-draft .l{display:none}.wgm-draft .s{display:inline}}</style>
-<div class="wgm-draft" role="note"><span class="l">Unverbindlicher Entwurf für ${String(company.name).replace(/[&<>"']/g, "")}</span><span class="s">Entwurf</span><a href="${agencyUrl}" target="_blank" rel="noopener">webgmacht.ch</a></div>`;
-
-/** Fertige Seite absichern: nur eigene Bilder, keine fremden Skripte; Entwurfs-Hinweis und noindex ergänzen. */
+/** Fertige Seite absichern: nur eigene Bilder, keine fremden Skripte; noindex ergänzen (Offert-Ebene kommt vor dem Veröffentlichen). */
 function finalizeHtml(html, company, dir) {
   let out = html
     .replace(/<script\b[^>]*\bsrc\s*=[^>]*>\s*<\/script>/gi, "")
     .replace(/<base\b[^>]*>/gi, "")
     .replace(/<meta[^>]+http-equiv[^>]*>/gi, "");
   if (!/name=["']robots["']/i.test(out)) out = out.replace(/<head([^>]*)>/i, `<head$1>\n<meta name="robots" content="noindex, nofollow">`);
-  out = out.replace(/<\/body>/i, `${BADGE(company, "https://webgmacht.ch")}\n</body>`);
   const missing = [...out.matchAll(/\b(?:src|href)=["'](img\/[^"']+)["']/g)].map((m) => m[1]).filter((f) => !existsSync(path.join(dir, f)));
   return { html: out, missing: [...new Set(missing)] };
 }
@@ -643,9 +638,13 @@ export async function generateDraft(job, progress, signal) {
     meta = await renderTemplate({ company, dir, sourceText, thin, photos, logo, signal, progress, usages });
   }
 
+  // webgmacht-Ebene: Leiste mit «Offerte anfragen», Paketübersicht und vorausgefülltes Formular
+  const url = previewUrl(slug);
+  const paket = await paketFor(company.id);
+  writeFileSync(indexFile, withOffer(readFileSync(indexFile, "utf8"), offerOverlay({ company, paket, previewUrl: url })));
+
   progress.step("Preview wird veröffentlicht");
   await deployPreviews(`Entwurf ${company.name} v${version}`);
-  const url = previewUrl(slug);
 
   const { data: draft, error } = await db
     .from("website_drafts")

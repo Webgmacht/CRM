@@ -6,6 +6,7 @@ import { updateStatus } from "@/app/actions";
 import { getPageClient } from "@/lib/auth";
 import { PACKAGES, STATUSES, formatChf, formatDate, type ContactRequest } from "@/lib/crm";
 import { StatusBadge } from "@/components/status-badge";
+import { Badge } from "@/components/badge";
 import { NotesForm } from "@/components/notes-form";
 import { DeleteButton } from "@/components/delete-button";
 import { buttonPrimary, card } from "@/components/ui";
@@ -44,6 +45,7 @@ export default async function AnfragePage({ params }: PageProps<"/anfragen/[id]"
       <div className="flex flex-wrap items-center gap-3">
         <h1 className="text-2xl font-semibold tracking-tight">{r.name}</h1>
         <StatusBadge status={r.status} />
+        {r.source === "entwurf" && <Badge label="Aus Entwurf" tone="bg-blue-50 text-blue-700 ring-blue-200" />}
       </div>
 
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-[1.6fr_1fr]">
