@@ -1,6 +1,6 @@
 import { activity, config, db } from "../lib/env.mjs";
 import { runClaude } from "../lib/claude.mjs";
-import { pushOutreach, sendReply, autoReplyEnabled, startTestCampaign } from "./instantly.mjs";
+import { pushOutreach, sendReply, autoReplyEnabled, startTestCampaign, testCampaignFor } from "./instantly.mjs";
 
 const SCHEMA = {
   type: "object",
@@ -27,8 +27,10 @@ const SCHEMA = {
  */
 export async function writeOutreach(job, progress, signal) {
   const { campaign_id, company_ids = [], test_email = null, push = true } = job.payload ?? {};
-  const { data: camp } = await db.from("campaigns").select("*").eq("id", campaign_id).maybeSingle();
+  let { data: camp } = await db.from("campaigns").select("*").eq("id", campaign_id).maybeSingle();
   if (!camp) throw new Error("Kampagne nicht gefunden.");
+  // Testlauf: in eine Testkampagne, die sofort senden darf (nie die echte Kampagne starten)
+  if (test_email) camp = await testCampaignFor(camp, String(test_email).toLowerCase(), progress);
   const ids = company_ids.slice(0, 50);
   const { data: companies } = await db.from("companies").select("*").in("id", ids);
   // Test-Leads gehen nur an eine Test-Adresse, nie an die Firma selbst
@@ -101,7 +103,16 @@ export async function writeOutreach(job, progress, signal) {
   }
   // Testlauf: Mail soll wirklich rausgehen → Testkampagne starten bzw. sagen, warum sie wartet
   const started = test_email && pushedResult?.pushed ? await startTestCampaign(camp.id, progress) : {};
-  return { prepared: saved?.length ?? 0, skipped, pushed: pushedResult?.pushed ?? 0, failed: pushedResult?.failed ?? 0, test: Boolean(test_email), ...started, usage };
+  return {
+    prepared: saved?.length ?? 0,
+    skipped,
+    pushed: pushedResult?.pushed ?? 0,
+    failed: pushedResult?.failed ?? 0,
+    test: Boolean(test_email),
+    ...(test_email && camp.id !== campaign_id ? { test_campaign: camp.name } : {}),
+    ...started,
+    usage,
+  };
 }
 
 const REPLY_SCHEMA = {

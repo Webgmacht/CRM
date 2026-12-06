@@ -68,6 +68,17 @@ export async function instantlyCampaign(job, progress) {
   }
 
   if (camp.instantly_id) return { instantly_id: camp.instantly_id, info: "bereits angelegt" };
+  const { senders } = await createInInstantly(camp);
+  progress.step(`In Instantly angelegt (${senders.length} Absender), pausiert`);
+  // Bereits vorbereitete Mails dieser Kampagne gleich übertragen
+  const pushed = await pushOutreach(camp.id, progress);
+  const started = camp.is_test && pushed.pushed ? await startTestCampaign(camp.id, progress) : {};
+  const { data: fresh } = await db.from("campaigns").select("instantly_id").eq("id", camp.id).single();
+  return { instantly_id: fresh.instantly_id, senders: senders.length, pushed: pushed.pushed, ...started };
+}
+
+/** Legt eine CRM-Kampagne in Instantly an (pausiert) und speichert die Instantly-ID. */
+async function createInInstantly(camp) {
   const accounts = await api("GET", "/accounts?limit=100");
   const senders = (accounts.items ?? []).filter((a) => a.status === 1).map((a) => a.email);
   if (!senders.length) throw new Error("Keine aktiven Absender-Konten in Instantly.");
@@ -100,12 +111,46 @@ export async function instantlyCampaign(job, progress) {
     insert_unsubscribe_header: true,
     stop_for_company: true,
   });
-  await db.from("campaigns").update({ instantly_id: created.id, status: "pausiert" }).eq("id", camp.id);
-  progress.step(`In Instantly angelegt (${senders.length} Absender), pausiert`);
-  // Bereits vorbereitete Mails dieser Kampagne gleich übertragen
-  const pushed = await pushOutreach(camp.id, progress);
-  const started = camp.is_test && pushed.pushed ? await startTestCampaign(camp.id, progress) : {};
-  return { instantly_id: created.id, senders: senders.length, pushed: pushed.pushed, ...started };
+  // Nur übernehmen, wenn nicht gleichzeitig ein anderer Auftrag die Kampagne angelegt hat; sonst die Doublette löschen
+  const { data: won } = await db.from("campaigns").update({ instantly_id: created.id, status: "pausiert" }).eq("id", camp.id).is("instantly_id", null).select("id");
+  if (!won?.length) {
+    await api("DELETE", `/campaigns/${created.id}`).catch(() => {});
+    const { data } = await db.from("campaigns").select("instantly_id").eq("id", camp.id).single();
+    return { instantlyId: data.instantly_id, senders };
+  }
+  return { instantlyId: created.id, senders };
+}
+
+/**
+ * Kampagne für einen Testlauf an `email`. Instantly merkt sich pro Kampagne, wer welchen Schritt schon bekommen hat
+ * (auch nach Entfernen und erneutem Hinzufügen), und eine echte Kampagne darf für einen Test nicht gestartet werden.
+ * Darum: dieselbe Kampagne nur, wenn sie eine Testkampagne ohne echte Firmen ist und an diese Adresse noch nichts ging;
+ * sonst eine frische Testkopie («Name · Test 05.12. 21:30»), die sofort gestartet werden kann.
+ */
+export async function testCampaignFor(camp, email, progress) {
+  if (camp.is_test) {
+    const [{ count: real }, { count: sent }] = await Promise.all([
+      db.from("outreach").select("id", { count: "exact", head: true }).eq("campaign_id", camp.id).eq("is_test", false),
+      db.from("outreach").select("id", { count: "exact", head: true }).eq("campaign_id", camp.id).eq("email", email).not("pushed_at", "is", null),
+    ]);
+    if (!real && !sent) {
+      if (!camp.instantly_id) await createInInstantly(camp);
+      const { data } = await db.from("campaigns").select("*").eq("id", camp.id).single();
+      return data;
+    }
+  }
+  const stamp = new Date().toLocaleString("de-CH", { timeZone: "Europe/Zurich", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }).replace(",", "");
+  const base = camp.name.replace(/ · Test \d\d\.\d\d\. \d\d:\d\d$/, "");
+  const { data: copy, error } = await db
+    .from("campaigns")
+    .insert({ name: `${base} · Test ${stamp}`.slice(0, 200), subject: camp.subject, body: camp.body, followup_body: camp.followup_body, is_test: true, status: "wird angelegt" })
+    .select("*")
+    .single();
+  if (error) throw new Error(`Testkampagne anlegen fehlgeschlagen: ${error.message}`);
+  await createInInstantly(copy);
+  progress?.step(`Eigene Testkampagne angelegt: ${copy.name}`);
+  const { data } = await db.from("campaigns").select("*").eq("id", copy.id).single();
+  return data;
 }
 
 // Pakete von webgmacht.ch (wie lib/crm.ts PACKAGES)
@@ -142,8 +187,6 @@ export async function pushOutreach(campaignId, progress, { onlyIds } = {}) {
     const [first, ...rest] = String(c.kontaktperson ?? "").split(" ");
     try {
       const [paketname, einmalpreis] = await paketFor(o.company_id);
-      // Wiederholter Testlauf an dieselbe Adresse: alten Test-Lead entfernen, sonst überspringt Instantly ihn (skip_if_in_campaign)
-      if (o.is_test && o.instantly_lead_id) await api("DELETE", `/leads/${o.instantly_lead_id}`).catch(() => {});
       const res = await api("POST", "/leads", {
         campaign: camp.instantly_id,
         email: o.email,
