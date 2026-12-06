@@ -83,7 +83,15 @@ const ACTIONS: Record<string, (d: Record<string, unknown>) => string> = {
         : "Analyse: Website nicht erreichbar",
   draft: (d) => `Entwurf v${String(d.version)} erstellt${d.qa === false ? " (QA-Hinweise)" : ""}`,
   draft_status: (d) => `Entwurf: ${DRAFT_STATUS[String(d.status)]?.label ?? String(d.status)}`,
-  outreach: (d) => `Outreach: ${OUTREACH_STATUS[String(d.status)]?.label ?? String(d.status)}${d.kampagne ? ` («${String(d.kampagne)}»)` : ""}${d.test ? " (Test)" : ""}`,
+  outreach: (d) => d.status === "gestoppt" ? `Nachfass-Mail gestoppt (${String(d.grund ?? "")})` : `Outreach: ${OUTREACH_STATUS[String(d.status)]?.label ?? String(d.status)}${d.kampagne ? ` («${String(d.kampagne)}»)` : ""}${d.test ? " (Test)" : ""}`,
+  auftrag: (d) =>
+    d.mail
+      ? `Mail an Kunden: ${d.mail === "beauftragt" ? "Auftragsbestätigung" : d.mail === "zur_freigabe" ? "bereit zur Freigabe" : "Website online"}`
+      : d.status === "freigegeben"
+        ? "Kunde hat die Website freigegeben"
+        : d.status === "aenderungen"
+          ? "Kunde wünscht Änderungen"
+          : `Im Entwurf beauftragt: ${String(d.paket ?? "")}${d.test ? " (Test)" : ""}`,
   reply: (d) => `Antwort erhalten: ${REPLY_CATEGORIES[String(d.category)]?.label ?? String(d.category)}`,
 };
 

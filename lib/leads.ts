@@ -87,6 +87,7 @@ export const OUTREACH_STATUS: Record<string, { label: string; tone: string }> = 
   gesendet: { label: "Gesendet", tone: "bg-cyan-50 text-cyan-800 ring-cyan-200" },
   geantwortet: { label: "Geantwortet", tone: "bg-violet-50 text-violet-700 ring-violet-200" },
   interessiert: { label: "Interessiert", tone: "bg-emerald-50 text-emerald-700 ring-emerald-200" },
+  beauftragt: { label: "Beauftragt", tone: "bg-emerald-100 text-emerald-800 ring-emerald-300" },
   abgemeldet: { label: "Abgemeldet", tone: "bg-zinc-100 text-zinc-500 ring-zinc-200" },
   bounce: { label: "Unzustellbar", tone: "bg-red-50 text-red-700 ring-red-200" },
   fehler: { label: "Fehler", tone: "bg-red-50 text-red-700 ring-red-200" },

@@ -42,3 +42,47 @@ const dateTime = new Intl.DateTimeFormat("de-CH", {
   timeZone: "Europe/Zurich",
 });
 export const formatDate = (iso: string) => dateTime.format(new Date(iso));
+
+// Aufträge aus den Entwürfen (Online-Beauftragung und Freigabe)
+export const ORDER_STATUSES = [
+  { id: "beauftragt", label: "Beauftragt", tone: "bg-blue-50 text-blue-700 ring-blue-200", hint: "Rechnung senden, dann mit der Umsetzung beginnen" },
+  { id: "in_arbeit", label: "In Arbeit", tone: "bg-amber-50 text-amber-800 ring-amber-200", hint: "Website bauen, dann zur Freigabe senden" },
+  { id: "zur_freigabe", label: "Zur Freigabe", tone: "bg-violet-50 text-violet-700 ring-violet-200", hint: "Kunde prüft die Website auf seiner Auftragsseite" },
+  { id: "freigegeben", label: "Freigegeben", tone: "bg-emerald-50 text-emerald-700 ring-emerald-200", hint: "Website auf der Domain des Kunden aufschalten" },
+  { id: "live", label: "Online", tone: "bg-emerald-100 text-emerald-800 ring-emerald-300", hint: "Erledigt" },
+  { id: "storniert", label: "Storniert", tone: "bg-zinc-100 text-zinc-600 ring-zinc-200", hint: "" },
+] as const;
+export type OrderStatus = (typeof ORDER_STATUSES)[number]["id"];
+export const isOrderStatus = (v: unknown): v is OrderStatus => ORDER_STATUSES.some((s) => s.id === v);
+export const orderStatusInfo = (id: string) => ORDER_STATUSES.find((s) => s.id === id) ?? ORDER_STATUSES[0];
+export const orderStatusUrl = (token: string) => `https://webgmacht.ch/auftrag/${token}`;
+
+export type Order = {
+  id: string;
+  created_at: string;
+  updated_at: string;
+  token: string;
+  company_id: string | null;
+  preview_slug: string | null;
+  package: string;
+  price_chf: number;
+  name: string;
+  email: string;
+  company: string;
+  street: string;
+  postal_code: string;
+  city: string;
+  message: string | null;
+  status: OrderStatus;
+  invoice_sent_at: string | null;
+  paid_at: string | null;
+  review_url: string | null;
+  approved_at: string | null;
+  change_request: string | null;
+  change_requested_at: string | null;
+  live_url: string | null;
+  notified_status: string | null;
+  notify_error: string | null;
+  notes: string | null;
+  is_test: boolean;
+};

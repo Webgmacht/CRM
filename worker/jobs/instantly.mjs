@@ -24,6 +24,9 @@ async function api(method, pathname, body) {
   throw new Error("Instantly: zu viele Anfragen, bitte später erneut versuchen.");
 }
 
+/** Für andere Module (Aufträge) */
+export const instantlyApi = (...a) => api(...a);
+
 const STATUS = { 0: "entwurf", 1: "aktiv", 2: "pausiert", 3: "abgeschlossen", 4: "läuft an", [-1]: "konto_fehler", [-2]: "bounce_schutz", [-99]: "gesperrt" };
 
 const escapeHtml = (s) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");

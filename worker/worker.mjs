@@ -19,6 +19,7 @@ import { replySuggestion, autoReply, writeOutreach } from "./jobs/outreach.mjs";
 import { usageRefresh } from "./jobs/usage.mjs";
 import { companyLookup } from "./jobs/lookup.mjs";
 import { instantlyCampaign, instantlySync, pushInstantly, syncInstantly } from "./jobs/instantly.mjs";
+import { syncOrders } from "./jobs/orders.mjs";
 
 /** Neustart aus dem CRM: Auftrag abschliessen, dann beenden; launchd startet den Worker neu. */
 async function workerRestart() {
@@ -187,6 +188,13 @@ await recoverStale();
 await heartbeat();
 setInterval(heartbeat, HEARTBEAT_MS);
 setInterval(() => syncInstantly().catch((e) => log("Instantly-Abgleich fehlgeschlagen:", e.message)), SYNC_MS);
+// Aufträge/Anfragen aus Entwürfen: Nachfass stoppen, Kunde informieren (alle 2 Minuten)
+const ordersTick = () =>
+  syncOrders()
+    .then((r) => (r.notified || r.stopped) && log(`Aufträge: ${r.notified} Mails, ${r.stopped} Nachfass gestoppt`))
+    .catch((e) => log("Auftrags-Abgleich fehlgeschlagen:", e.message));
+ordersTick();
+setInterval(ordersTick, 2 * 60_000);
 // CRM warm halten: Netlify-Funktionen schlafen nach einigen Minuten ein, der erste Aufruf danach dauert sonst 2-3 s
 const keepWarm = () => fetch(`${process.env.CRM_URL || "https://crm.webgmacht.ch"}/api/health`, { signal: AbortSignal.timeout(15_000) }).catch(() => {});
 keepWarm();

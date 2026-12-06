@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { ChatsCircle, House, MagnifyingGlass, PaperPlaneTilt, Tray, UsersThree } from "@phosphor-icons/react";
+import { ChatsCircle, Handshake, House, MagnifyingGlass, PaperPlaneTilt, Tray, UsersThree } from "@phosphor-icons/react";
 
 // Reihenfolge = Arbeitsablauf: Leads finden → Leads bearbeiten → Kampagne senden → Antworten
 const links = [
@@ -11,6 +11,7 @@ const links = [
   { href: "/leads", label: "Leads", icon: UsersThree, hint: "Alle Firmen: analysieren, Entwürfe erstellen, zu Kampagnen hinzufügen" },
   { href: "/kampagnen", label: "Kampagnen", icon: PaperPlaneTilt, hint: "E-Mail-Kampagnen in Instantly anlegen und starten" },
   { href: "/antworten", label: "Antworten", icon: ChatsCircle, hint: "Antworten der Firmen auf Ihre Mails, Antwort-Agent" },
+  { href: "/auftraege", label: "Aufträge", icon: Handshake, hint: "Direkt im Entwurf beauftragt: Rechnung, Umsetzung, Freigabe, Aufschaltung" },
   { href: "/anfragen", label: "Anfragen", icon: Tray, hint: "Anfragen über das Kontaktformular auf webgmacht.ch" },
 ];
 
